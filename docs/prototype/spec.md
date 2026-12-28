@@ -50,6 +50,7 @@ A colleague can then open the same project and see all of it.
 | Sign-in | OIDC, through the backend (the backend-for-frontend authorization code flow). |
 | Sharing | **The owner edits, everyone views, anyone can duplicate** (owner, 2026-12-28). Working on one project together can come later. |
 | Existing values | **A parcel's value plus its improvements'.** civil-os's parcel valuations hold the land's value only (owner, 2026-12-28). |
+| Neighborhoods | **civil-os's legal neighborhoods only, for now.** Neighborhoods made for modeling, with [Land Painter](https://github.com/JohnKossa/land_painter) or another tool, come once civil-os settles the format it stores them in ([Neighborhoods](#neighborhoods)). |
 | Land values | **Not in the prototype** (owner, 2026-12-28). Values are for the whole parcel, as in OAK box. |
 | Finished runs | Kept in Model Runner, in a tool-neutral format, until civil-os has an API to [register them](https://github.com/civil-labs/civil-os/blob/main/docs/modeling-runs/intent.md). |
 | License | **MIT** for this repo. The worker image also contains openavmkit, which is AGPL-3.0 ([Licensing](#licensing)). |
@@ -267,7 +268,7 @@ versions in effect on its own date, which openavmkit prefers over today's.
 |---|---|
 | `key`, `key_sale` | `parcel_id`; `sale_id` |
 | `land_class` | The land use's name |
-| `neighborhood` | The parcel's neighborhood in the definition the project chose |
+| `neighborhood` | The parcel's legal neighborhood, in the definition the project chose ([Neighborhoods](#neighborhoods)) |
 | `land_area_*` | `land_area_sq_m` |
 | `latitude`, `longitude`, `geometry` | `parcel_geometry` |
 | `address` | The address's formatted text |
@@ -293,6 +294,24 @@ versions in effect on its own date, which openavmkit prefers over today's.
 - **A parcel with no shape** is still valued where a model allows it, and isn't
   on the map.
 
+### Neighborhoods
+
+The neighborhoods a model uses can come from two places:
+
+- **Legal neighborhoods,** which civil-os keeps with the parcels. They're in every
+  dataset, and the prototype uses these.
+- **Modeling neighborhoods,** which a modeler draws from market evidence with Land
+  Painter or another tool. civil-os plans to store them as
+  [neighborhood sets](https://github.com/civil-labs/civil-os/blob/main/docs/modeling-runs/intent.md),
+  in a format of its own that isn't settled yet. Using them is out of scope until
+  it is, and has its own intent, `docs/neighborhood-sets/intent.md`.
+
+So that they can be added without changing old projects or runs, the project's
+settings record **where its neighborhoods come from** as well as which ones. The
+only source for now is `legal`, with a neighborhood definition's ID. The worker
+fills openavmkit's `neighborhood` field from that source, and nothing after that
+step depends on which source it was.
+
 ## The steps
 
 A project page has OAK box's steps down the side, one page each. Each step
@@ -317,7 +336,7 @@ check. Evaluate can be skipped.
 
 - The dataset's dates, and its counts of parcels, buildings and sales.
 - **Choices:** units, time zone, valuation date (the dataset's legal date by
-  default), and which neighborhood definition to use.
+  default), and which legal neighborhood definition to use.
 - **How complete each field is**, for parcels and for sales.
 - **Problems worth knowing:** parcels with no shape, no land area or no
   neighborhood, buildings with no size, and sales with no parcel.
@@ -541,7 +560,9 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 - Testing variables, the Outliers step, and choosing model engines beyond the
   three
 - Printable reports
-- Neighborhood sets and land tables from Land Painter
+- Neighborhoods made for modeling, until civil-os settles their format
+  ([Neighborhoods](#neighborhoods))
+- Land tables from Land Painter
 - Publishing runs to civil-os
 - Several people editing one project, sharing sale decisions between projects,
   and private projects
