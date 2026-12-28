@@ -48,32 +48,34 @@ A colleague can then open the same project and see all of it.
 | Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. |
 | Sign-in | OIDC, through the backend (the backend-for-frontend authorization code flow). |
 | Sharing | **The owner edits, everyone views, anyone can duplicate** (owner, 2026-12-28). Working on one project together can come later. |
+| Existing values | **A parcel's value plus its improvements'.** civil-os's parcel valuations hold the land's value only (owner, 2026-12-28). |
 | Land values | **Not in the prototype** (owner, 2026-12-28). Values are for the whole parcel, as in OAK box. |
 | Finished runs | Kept in Model Runner, in a tool-neutral format, until civil-os has an API to [register them](https://github.com/civil-labs/civil-os/blob/main/docs/modeling-runs/intent.md). |
 | License | **MIT** for this repo. The worker image also contains openavmkit, which is AGPL-3.0 ([Licensing](#licensing)). |
 
 ## For review
 
-These came up while writing the spec. Each is a proposal.
+These are proposals:
 
-1. **What the office's value includes.** civil-os stores one value per parcel
-   and one per improvement, and doesn't say whether the parcel's value already
-   includes its improvements. Getting it wrong would make every ratio in
-   Evaluate wrong. The project asks: parcel plus improvements (the default), or
-   the parcel's value alone ([Evaluate](#4-evaluate)).
-2. **PostGIS.** The database needs the PostGIS extension, to draw parcels as
+1. **PostGIS.** The database needs the PostGIS extension, to draw parcels as
    map tiles without sending every shape to the browser.
-3. **Parcels and sales are copied into Postgres**, beside the files, so the
+2. **Parcels and sales are copied into Postgres**, beside the files, so the
    TypeScript backend can preview groups, page through sales and draw maps
    without Python.
-4. **Sales of several parcels are left out.** The price covers all of them, and
-   there's no reliable way to split it.
-5. **No SHAP contributions.** The prototype doesn't compute them, so its runs
-   can't feed comparable-sales grids. Those runs would have to be repeated.
-6. **Project data follows Model Runner's rules, not civil-os's.** Anyone who
-   can sign in sees every project, even if civil-os's policy wouldn't let them
-   download that dataset themselves. This is fine under civil-os's default
-   policy, which lets any signed-in user do so.
+3. **Drizzle for the schema and migrations**, rather than Atlas, which civil-os
+   uses ([Database schema](#database-schema)).
+
+## Known limitations
+
+The owner accepted these for the prototype on 2026-12-28. The README lists them
+too.
+
+- **Sales of several parcels are left out.** One price covers all of them, and
+  the prototype has no reliable way to split it. A later version will handle
+  these sales properly.
+- **Everyone who can sign in sees every project,** even if civil-os's policy
+  wouldn't let them download that dataset themselves. Proper authorization with
+  OPA has its own intent, `docs/opa-authorization/intent.md`.
 
 ## Architecture
 
@@ -106,8 +108,6 @@ browser ──cookie──▶ backend (Hono, tRPC) ──access token──▶ c
 
 - **pnpm workspaces** for the TypeScript packages. `mise.toml` pins Node, pnpm,
   Python and uv.
-- **Drizzle** defines the tables and generates SQL migrations, which the
-  backend image applies as a separate step before the backend starts.
 - **The project settings schema** is exported from Zod as JSON Schema. The
   worker validates against it, so the two languages can't drift apart.
 - **openavmkit is pinned by commit**, starting from the one OAK box uses
@@ -173,6 +173,35 @@ gateway lists that client ID as allowed.
   backend checks this on every such call.
 - **Duplicating** copies the settings and sale decisions, not the runs.
 - **IDs** in URLs are UUIDs. Parcels and sales keep their civil-os public IDs.
+
+### Database schema
+
+- **One source of truth:** the tables are defined in TypeScript with Drizzle, in
+  `apps/backend/src/db/schema.ts`. The backend's queries take their types from
+  it.
+- **Migrations are generated,** as SQL files in `apps/backend/migrations`, by
+  `drizzle-kit generate`. They're committed and reviewed, and never edited by
+  hand. CI fails if the schema and the migrations disagree.
+- **Applying them** is a separate step, run from the backend image before the
+  backend and workers start. Neither changes the schema itself.
+- **What Drizzle doesn't generate** goes in one repeatable setup script: the
+  PostGIS extension, the roles, and their grants.
+- **Three roles.** The migrator owns the tables. The backend reads and writes
+  rows. The worker can use only the job, dataset, sales check and run tables,
+  and can't read `sessions` or `users`.
+- **The worker writes plain SQL** with psycopg and never defines tables. Its
+  tests run against a database built from the real migrations, so a renamed
+  column fails CI.
+- **Columns or JSON:** anything queried, joined or checked is a column. Project
+  settings are JSON, because they're saved and read whole. They carry a schema
+  version. The backend upgrades a project's old settings when it opens it, and
+  never rewrites a run's.
+- **Keys:** `dataset_parcels` is keyed by dataset and parcel, and `run_values` by
+  run and parcel. Foreign keys join the app's own tables. civil-os IDs are stored
+  without them, since those records live elsewhere.
+- **Its own database.** Model Runner never connects to civil-os's.
+- **During the prototype,** the migrations may be replaced and the database
+  reset. From the first use on real work, they only move forward.
 
 ## Jobs
 
@@ -336,9 +365,9 @@ again.
 The office's existing values, against what parcels sold for. This is available
 when the dataset was made with a valuation.
 
-- **What the value is:** the parcel's value plus its improvements' (the
-  default), or the parcel's value alone. The page shows a few parcels both ways,
-  so the right choice is easy to see.
+- **What the value is:** the parcel's value, which is its land, plus the values
+  of its improvements. A parcel with a building but no improvement value is left
+  out of the study and counted, because its total isn't known.
 - **The ratio study,** by model group: number of sales, median ratio, COD, PRD
   and PRB, with 90% intervals where openavmkit gives them.
 - **Standards:** each group has an IAAO property category, *residential* by
@@ -395,10 +424,17 @@ format, so publishing may need a small conversion.
 | `predictions.parquet` | Per parcel: `parcel_id`, `model_group`, `market_value` |
 | `model_predictions.parquet` | The same for each model |
 | `sales.parquet` | Per sale used: `sale_id`, `parcel_id`, time-adjusted price, and whether it was for training or testing |
+| `contributions_sales.parquet` | Per sale, for each model and the ensemble: the dollars each variable adds (SHAP values for LightGBM, the equivalent for the linear models), the base value, the prediction, and how far the sum is from it |
+| `contributions_universe.parquet` | The same for every valued parcel |
 | `openavmkit/settings.json` | The settings file openavmkit was given |
 | `log.txt` | The job's log |
 
-They hold no copies of dataset fields, which are named by the dataset's ID.
+**Contributions** come from openavmkit, which writes them when it finalizes
+models. The worker converts them to Parquet and renames their keys. opengrids
+needs them to build comparable-sales grids later. The prototype stores them, and
+doesn't show them on a page.
+
+These files hold no copies of dataset fields, which are named by the dataset's ID.
 
 ## Maps
 
@@ -472,12 +508,17 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 4. Killing a worker during a run marks the run failed within 90 seconds.
 5. Editing a project after a run changes nothing in that run's results.
 6. No token reaches the browser, checked in the browser test's network log.
-7. The worker image includes openavmkit's license and a link to its source.
+7. For every valued parcel, a run's contributions and base value add up to its
+   prediction within 5%, openavmkit's own tolerance, or the run lists it.
+8. The worker image includes openavmkit's license and a link to its source.
 
 ## Out of scope
 
 - Land values, and models for vacant land on its own
 - Comparing runs with each other
+- Showing why a parcel got its value, from its contributions
+- Sales of several parcels
+- Authorization beyond "the owner edits, everyone views"
 - Enrichment, such as Census or OpenStreetMap data
 - Testing variables, the Outliers step, and choosing model engines beyond the
   three
