@@ -1,0 +1,9 @@
+node_modules
+dist
+*.local
+*.tsbuildinfo
+.venv
+__pycache__
+.pytest_cache
+.ruff_cache
+.env
