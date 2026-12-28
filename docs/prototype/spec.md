@@ -315,7 +315,7 @@ step depends on which source it was.
 ## The steps
 
 A project page has OAK box's steps down the side, one page each. Each step
-shows what it will do, and what it found. The owner presses **Looks right** to
+shows what it will do, and what it found. The owner presses **Confirm** to
 accept it. Changing a step clears its own acceptance and that of every step
 after it.
 
