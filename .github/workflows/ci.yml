@@ -1,0 +1,125 @@
+name: CI
+
+# Adapted from opencama-record-keeper's ci.yml, for a pnpm workspace, a Python
+# worker and three images. docs/github-setup.md lists the checks main requires.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+
+jobs:
+  # Finds which apps exist, so the jobs below skip the ones that don't yet.
+  components:
+    runs-on: ubuntu-latest
+    outputs:
+      node: ${{ steps.find.outputs.node }}
+      worker: ${{ steps.find.outputs.worker }}
+      services: ${{ steps.find.outputs.services }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Test the scripts
+        run: |
+          sh scripts/components_test.sh
+          sh scripts/promote-image_test.sh
+      - id: find
+        run: sh scripts/components.sh | tee -a "$GITHUB_OUTPUT"
+
+  # A skipped required check counts as passing, so these two skip only when
+  # `components` explicitly says "false". If it fails, they run.
+  check:
+    needs: components
+    if: ${{ !cancelled() && needs.components.outputs.node != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
+        with:
+          install_args: node pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  worker:
+    needs: components
+    if: ${{ !cancelled() && needs.components.outputs.worker != 'false' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: jdx/mise-action@6612f0ef07ed2a736cd1e00a94a065522dd41195 # v5.2.5
+        with:
+          install_args: python uv
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pyright
+      - run: uv run pytest
+
+  # Builds each image and runs its own test. Pull requests only: on main,
+  # images.yml builds, tests and publishes them.
+  build-image:
+    needs: components
+    if: github.event_name == 'pull_request' && needs.components.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.components.outputs.services) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/${{ matrix.service }}/Dockerfile
+          load: true
+          push: false
+          tags: model-runner-${{ matrix.service }}:ci
+          platforms: linux/amd64
+          cache-from: type=gha,scope=image-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=image-${{ matrix.service }}
+      - run: sh "apps/${{ matrix.service }}/image-test.sh" "model-runner-${{ matrix.service }}:ci"
+
+  # One required check for every image, whatever the matrix holds.
+  image:
+    needs: [components, build-image]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check every image job
+        env:
+          COMPONENTS: ${{ needs.components.result }}
+          SERVICES: ${{ needs.components.outputs.services }}
+          BUILD: ${{ needs.build-image.result }}
+        run: |
+          echo "components: $COMPONENTS, services: $SERVICES, build-image: $BUILD"
+          test "$COMPONENTS" = success
+          if [ "$SERVICES" = "[]" ]; then
+            test "$BUILD" = skipped
+          else
+            test "$BUILD" = success
+          fi
+
+  customer-data:
+    name: No customer-specific data
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Check tracked files against CUSTOMER_DENYLIST
+        env:
+          CUSTOMER_DENYLIST: ${{ secrets.CUSTOMER_DENYLIST }}
+        run: sh scripts/check-denylist.sh
