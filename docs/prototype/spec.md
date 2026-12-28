@@ -125,8 +125,9 @@ operations APIs. Before 1.0 a new minor version can break the API, so moving pas
    browser to `/api/auth/login?return_to=<path>`.
 2. The backend starts an authorization code flow with PKCE, `state` and
    `nonce`. It is a confidential client. `return_to` must be a path in this app.
-3. `/api/auth/callback` exchanges the code, checks the ID token, creates or
-   updates the user, and starts a session.
+3. `/api/auth/callback` exchanges the code, checks the ID token, finds the user by
+   issuer and subject or creates them, and starts a session. A disabled user gets
+   a page saying so, and no session.
 4. The browser gets only a random session ID, in a cookie that is `HttpOnly`,
    `Secure`, `SameSite=Lax` and `Path=/`. Local HTTP development drops `Secure`.
 
@@ -142,6 +143,9 @@ operations APIs. Before 1.0 a new minor version can break the API, so moving pas
 - **Cross-site requests:** anything that changes data must have an `Origin`
   that matches the app's.
 - **Sign-out** deletes the session row and the cookie.
+- **Disabled users:** every request checks that the session's user is `active`. If
+  not, the session is deleted and the request gets a 401. The prototype has no page
+  for disabling someone: an administrator changes the status in the database.
 
 **The civil-os instance must accept the app:** its IdP has a confidential
 client for Model Runner that may ask for the gateway's audience, and the
@@ -151,7 +155,7 @@ gateway lists that client ID as allowed.
 
 | Table | Holds |
 |---|---|
-| `users` | Issuer and subject (unique together), name, email, last sign-in |
+| `users` | Its own ID, issuer and subject (unique together), status (`active` or `disabled`), name, email, last sign-in |
 | `sessions` | Hashed session ID, user, encrypted tokens, expiry |
 | `datasets` | One row per imported civil-os dataset, by its civil-os ID: its dates, schema version, status and file location |
 | `dataset_parcels` | One row per parcel in effect on the dataset's legal date: the fields rules can test, existing values, and shape |
@@ -172,6 +176,9 @@ gateway lists that client ID as allowed.
 - **Only the owner may change a project**, start its jobs, or cancel them. The
   backend checks this on every such call.
 - **Duplicating** copies the settings and sale decisions, not the runs.
+- **A user's ID is Model Runner's own,** a UUID. Projects, runs and sessions refer
+  to it. The issuer and subject are used only to find the user at sign-in, so they
+  can change without touching anything else.
 - **IDs** in URLs are UUIDs. Parcels and sales keep their civil-os public IDs.
 
 ### Database schema
@@ -498,7 +505,7 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
   known prices.
 - **Group rules:** the SQL preview and openavmkit's own tagging give the same
   group for every synthetic parcel.
-- **Backend:** sign-in, the owner-only rule on every call that changes data,
+- **Backend:** sign-in, refusing disabled users, the owner-only rule on every call that changes data,
   out-of-date saves, and claiming, cancelling and losing jobs.
 - **Browser:** one test does the whole success test against the demo profile.
 
@@ -516,6 +523,8 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 7. For every valued parcel, a run's contributions and base value add up to its
    prediction within 5%, openavmkit's own tolerance, or the run lists it.
 8. The worker image includes openavmkit's license and a link to its source.
+9. Disabling a user stops their open session at its next request, and they can't
+   sign in again. Their projects and runs stay.
 
 ## Out of scope
 
@@ -524,6 +533,10 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 - Showing why a parcel got its value, from its contributions
 - Sales of several parcels
 - Authorization beyond "the owner edits, everyone views"
+- Provisioning users with SCIM, for now. Whether Model Runner gets its own SCIM
+  endpoint, or relies on
+  [civil-os's](https://github.com/civil-labs/civil-os/blob/main/docs/scim/intent.md),
+  is undecided. Users having their own ID and a status leaves room for either.
 - Enrichment, such as Census or OpenStreetMap data
 - Testing variables, the Outliers step, and choosing model engines beyond the
   three
