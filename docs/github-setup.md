@@ -34,12 +34,15 @@ release-please signs in as a GitHub App, which lets a release tag start
 "Allow GitHub Actions to create and approve pull requests" can stay off:
 release-please opens its PRs as the App.
 
-## 2. Repository secret
+## 2. Customer terms
 
-- [ ] In **Settings → Secrets and variables → Actions**, add `CUSTOMER_DENYLIST`
-  with the same value as civil-os's: terms that must never appear in this public
-  repository, one per line. CI prints only the names of files that match, never
-  the terms. Without the secret, the check passes with a warning.
+- [ ] Share the organization-level Actions secret `CUSTOMER_DENYLIST` with this
+  repository. It holds terms that must never appear in a public repository, one
+  per line. CI prints only the names of files that match, never the terms.
+  Without the secret, the check passes with a warning.
+
+A repository secret with the same name replaces the organization's, so don't set
+both.
 
 ## 3. Merge settings
 
