@@ -1,0 +1,489 @@
+# Spec: Model Runner prototype
+
+| | |
+|---|---|
+| **Author / product owner** | Jackson |
+| **Date** | 2026-12-28 |
+| **Status** | Draft. Accepted when merged. |
+| **Intent** | None. Started directly from a spec brainstorm on 2026-12-28, because the prototype is needed right away. |
+| **Part of** | civil-os's [assessment workflow](https://github.com/civil-labs/civil-os/blob/main/docs/assessment-workflow/intent.md) |
+| **Depends on** | civil-os's [modeling datasets](https://github.com/civil-labs/civil-os/blob/main/api/proto/public/README.md) API, on civil-os `main` and first released after v0.10.0 |
+
+Model Runner is a shared web app for valuing parcels with
+[openavmkit](https://github.com/larsiusprime/openavmkit). A modeler picks a
+civil-os dataset, defines model groups, reviews sales, runs models, and sees
+how well the values hold up, all in the browser. This spec covers the
+prototype. The order of the work goes in `plan.md`.
+
+## Problem
+
+Modelers run openavmkit from notebooks, on files they gather by hand, and the
+results stay on their own disks. [OAK box](https://github.com/larsiusprime/oakbox)
+puts a guided interface on openavmkit, but it's a desktop app for one person.
+It doesn't read civil-os datasets, and colleagues can't see each other's work.
+
+## Success test
+
+An office modeler, using only the browser, can:
+
+1. sign in and create a project from a civil-os dataset;
+2. define model groups and see them on a map;
+3. choose which sales count, and review the ones openavmkit flags;
+4. check the office's existing values against sales;
+5. run models, watch the progress, and cancel a run;
+6. see each model's ratio study, and the values on a map.
+
+A colleague can then open the same project and see all of it.
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| Users | Modelers in an assessment office. |
+| Product design | **OAK box's step flow and choices**, unless this spec says otherwise. The code is rebuilt for a shared web app, not forked. |
+| Look | **Record Keeper's plain layouts**: a navbar, a map beside a pane, and plain HTML elements. None of OAK box's wood and paper. |
+| Frontend | React, TypeScript, Vite, StyleX, MapLibre, TanStack Router, TanStack Query, Zod, tRPC. |
+| Backend | TypeScript, Hono, Zod, tRPC. |
+| Workers | Python, the only place openavmkit runs. |
+| Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. |
+| Sign-in | OIDC, through the backend (the backend-for-frontend authorization code flow). |
+| Sharing | **The owner edits, everyone views, anyone can duplicate** (owner, 2026-12-28). Working on one project together can come later. |
+| Land values | **Not in the prototype** (owner, 2026-12-28). Values are for the whole parcel, as in OAK box. |
+| Finished runs | Kept in Model Runner, in a tool-neutral format, until civil-os has an API to [register them](https://github.com/civil-labs/civil-os/blob/main/docs/modeling-runs/intent.md). |
+| License | **MIT** for this repo. The worker image also contains openavmkit, which is AGPL-3.0 ([Licensing](#licensing)). |
+
+## For review
+
+These came up while writing the spec. Each is a proposal.
+
+1. **What the office's value includes.** civil-os stores one value per parcel
+   and one per improvement, and doesn't say whether the parcel's value already
+   includes its improvements. Getting it wrong would make every ratio in
+   Evaluate wrong. The project asks: parcel plus improvements (the default), or
+   the parcel's value alone ([Evaluate](#4-evaluate)).
+2. **PostGIS.** The database needs the PostGIS extension, to draw parcels as
+   map tiles without sending every shape to the browser.
+3. **Parcels and sales are copied into Postgres**, beside the files, so the
+   TypeScript backend can preview groups, page through sales and draw maps
+   without Python.
+4. **Sales of several parcels are left out.** The price covers all of them, and
+   there's no reliable way to split it.
+5. **No SHAP contributions.** The prototype doesn't compute them, so its runs
+   can't feed comparable-sales grids. Those runs would have to be repeated.
+6. **Project data follows Model Runner's rules, not civil-os's.** Anyone who
+   can sign in sees every project, even if civil-os's policy wouldn't let them
+   download that dataset themselves. This is fine under civil-os's default
+   policy, which lets any signed-in user do so.
+
+## Architecture
+
+```
+browser ──cookie──▶ backend (Hono, tRPC) ──access token──▶ civil-os gateway
+                      │        │                               │
+                      │        └── downloads dataset files ◀───┘ signed URLs
+                      ▼
+                  Postgres (PostGIS)      shared volume
+                      ▲                        ▲
+                      └──── worker (Python) ───┘
+                              └─ one child process per job: openavmkit
+```
+
+- **The backend never runs openavmkit.** It saves settings, queues jobs, and
+  reads what workers wrote.
+- **Workers never call civil-os** and never see a user's token. They work from
+  files the backend has already downloaded.
+- **The browser talks only to the backend**, and to the basemap host.
+
+### Repository layout
+
+| Path | What |
+|---|---|
+| `apps/frontend` | The React app |
+| `apps/backend` | The Hono server, tRPC routers, and database migrations |
+| `apps/worker` | The Python worker, managed with `uv` |
+| `packages/contracts` | Zod schemas shared by the frontend and backend, including project settings |
+| `compose.yaml` | The whole stack, for local use |
+
+- **pnpm workspaces** for the TypeScript packages. `mise.toml` pins Node, pnpm,
+  Python and uv.
+- **Drizzle** defines the tables and generates SQL migrations, which the
+  backend image applies as a separate step before the backend starts.
+- **The project settings schema** is exported from Zod as JSON Schema. The
+  worker validates against it, so the two languages can't drift apart.
+- **openavmkit is pinned by commit**, starting from the one OAK box uses
+  (`f49c61892f69d9d6d3fa061510d4871fa16cc694`), on Python 3.11.
+
+### civil-os client
+
+The published SDK (`@civil-labs/civil-os-api` 0.8.0) doesn't have the datasets
+API yet. Until a release does, the backend generates its client from civil-os's
+public protos at a pinned commit. Swapping in the SDK changes imports only.
+
+## Sign-in
+
+1. A request without a valid session gets a 401, and the frontend sends the
+   browser to `/api/auth/login?return_to=<path>`.
+2. The backend starts an authorization code flow with PKCE, `state` and
+   `nonce`. It is a confidential client. `return_to` must be a path in this app.
+3. `/api/auth/callback` exchanges the code, checks the ID token, creates or
+   updates the user, and starts a session.
+4. The browser gets only a random session ID, in a cookie that is `HttpOnly`,
+   `Secure`, `SameSite=Lax` and `Path=/`. Local HTTP development drops `Secure`.
+
+- **The issuer isn't configured.** The backend reads it from civil-os's
+  `GetInstanceMetadata`, as Record Keeper does.
+- **Tokens stay in the backend**, encrypted in the `sessions` table with a key
+  from the environment. Only a hash of the session ID is stored.
+- **Refreshing:** the backend refreshes the access token when it's about to
+  expire. Only one request per session does so at a time, because IdPs can
+  rotate refresh tokens. If refreshing fails, the session ends.
+- **Calls to civil-os** carry the user's access token, so civil-os applies its
+  own policy.
+- **Cross-site requests:** anything that changes data must have an `Origin`
+  that matches the app's.
+- **Sign-out** deletes the session row and the cookie.
+
+**The civil-os instance must accept the app:** its IdP has a confidential
+client for Model Runner that may ask for the gateway's audience, and the
+gateway lists that client ID as allowed.
+
+## Data model
+
+| Table | Holds |
+|---|---|
+| `users` | Issuer and subject (unique together), name, email, last sign-in |
+| `sessions` | Hashed session ID, user, encrypted tokens, expiry |
+| `datasets` | One row per imported civil-os dataset, by its civil-os ID: its dates, schema version, status and file location |
+| `dataset_parcels` | One row per parcel in effect on the dataset's legal date: the fields rules can test, existing values, and shape |
+| `dataset_sales` | One row per sale and parcel: price, date, codes, characteristics at the time of sale |
+| `projects` | Name, owner, dataset, settings (JSON), settings version, accepted steps, the project it was duplicated from |
+| `sale_decisions` | A project's keep or exclude choice for one sale, with an optional note |
+| `sales_checks` | A finished sales check: the settings it ran with, its funnel, and its flagged sales |
+| `runs` | A frozen copy of the settings and sale decisions, who started it, status, timings, tool versions, error |
+| `run_metrics` | One row per run, model, model group and sales set: the ratio study's figures |
+| `run_values` | One row per run and valued parcel: its model group and value |
+| `jobs` | The queue ([Jobs](#jobs)) |
+
+- **A dataset is imported once**, however many projects use it.
+- **A run never changes** after it finishes. Editing the project later doesn't
+  affect it.
+- **Saves carry the settings version** they started from. An out-of-date one is
+  refused, so two tabs can't overwrite each other.
+- **Only the owner may change a project**, start its jobs, or cancel them. The
+  backend checks this on every such call.
+- **Duplicating** copies the settings and sale decisions, not the runs.
+- **IDs** in URLs are UUIDs. Parcels and sales keep their civil-os public IDs.
+
+## Jobs
+
+Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
+
+| Kind | Does |
+|---|---|
+| `import_dataset` | Reads the downloaded files, builds the parcel and sales tables, and loads them |
+| `check_sales` | Runs openavmkit's `assemble` and `clean` stages, then the ratio study of existing values |
+| `run_models` | Runs `assemble`, `clean` and `model`, then saves the values and figures |
+
+- **States:** `queued`, `running`, `succeeded`, `failed`, `cancelled`.
+- **One job at a time per worker.** More workers can be added.
+- **Each job runs in its own child process and its own folder.** openavmkit
+  changes the working directory and can run out of memory, so a crash fails
+  that job and not the worker.
+- **Every run starts from the dataset**, not from an earlier job's leftovers,
+  so it can be repeated from its frozen settings alone.
+- **Progress:** openavmkit reports its stage, a fraction and a message. The
+  worker saves these at most once a second, and the page polls every second
+  while a job is active.
+- **Cancelling** asks openavmkit to stop at its next step. After 10 seconds the
+  worker kills the child process and anything it started.
+- **A lost worker:** a running job renews its lease every 10 seconds. A job
+  whose lease is 60 seconds old is marked failed ("The worker stopped"). It
+  isn't retried by itself. The user can start it again.
+- **Failures** show the user a plain message. The traceback goes in the job's
+  log file.
+- **One active job of each kind per project.**
+
+## Importing a dataset
+
+1. The user picks a dataset from civil-os, or asks for a new one with a legal
+   date, a sales start date and, optionally, a valuation to compare against. A
+   new one is a civil-os operation, which the page follows until it finishes.
+2. The backend gets signed URLs, streams each file to the volume, and checks
+   its size and SHA-256. It asks for new URLs if they expire on the way.
+3. The backend queues `import_dataset`.
+4. The worker checks that the schema's major version is `1`, builds the tables,
+   and loads them in one transaction, so an import is either complete or absent.
+
+Failed imports say why, and can be retried.
+
+### From civil-os to openavmkit
+
+civil-os splits a parcel over several files, and keeps a version for each
+period. openavmkit wants one row per parcel and one per sale. **The universe**
+uses the versions in effect on the dataset's legal date. **A sale** uses the
+versions in effect on its own date, which openavmkit prefers over today's.
+
+| openavmkit | From the dataset |
+|---|---|
+| `key`, `key_sale` | `parcel_id`; `sale_id` |
+| `land_class` | The land use's name |
+| `neighborhood` | The parcel's neighborhood in the definition the project chose |
+| `land_area_*` | `land_area_sq_m` |
+| `latitude`, `longitude`, `geometry` | `parcel_geometry` |
+| `address` | The address's formatted text |
+| `bldg_type` | The main building's improvement type |
+| `bldg_area_finished_*`, `bldg_units` | The sum over the parcel's buildings |
+| `bldg_count` | The number of buildings |
+| `bldg_year_built`, `bldg_effective_year_built` | The main building's |
+| `bldg_rooms_bed`, `bldg_rooms_bath_full`, `bldg_rooms_bath_half` | The sum over the parcel's buildings |
+| `bldg_quality_num`, `bldg_condition_num` | The main building's quality and condition modifiers |
+| `sale_price`, `sale_date` | `transfer_amount`; `transfer_timestamp`, as a date in the project's time zone |
+| `assr_market_value` | The existing value ([Evaluate](#4-evaluate)) |
+| Extra fields | Each `properties.*` column, the land use type, and the improvement's names for quality and condition |
+
+- **The main building** is the one marked primary, or else the largest.
+- **Units:** civil-os stores metric. A project shows and models in imperial (the
+  default) or metric units, converted once by the worker.
+- **Vacant** means the parcel has no building on that date. openavmkit's own
+  rule is a blank finished area, which would treat a building with no recorded
+  size as vacant land. Such parcels are counted and shown on the Data step.
+- **Missing land area:** openavmkit fills it from the parcel's shape. That's
+  wrong for condo units stacked on one shape, so parcels that share a shape
+  keep a blank area.
+- **A parcel with no shape** is still valued where a model allows it, and isn't
+  on the map.
+
+## The steps
+
+A project page has OAK box's steps down the side, one page each. Each step
+shows what it will do, and what it found. The owner presses **Looks right** to
+accept it. Changing a step clears its own acceptance and that of every step
+after it.
+
+| Step | From OAK box | Needs a job |
+|---|---|---|
+| 1. Data | 1. Inputs, much reduced | import |
+| 2. Model groups | 2. Model groups | no |
+| 3. Sales | 3. Sales | check sales |
+| 4. Evaluate | 4. Evaluate | check sales |
+| 5. Variables | 5. Variables | no |
+| 6. Models | 6. Models | run models |
+| 7. Results | 6. Models and 7. Report | no |
+
+Starting a run needs steps 1, 2, 3 and 5 accepted, and an up-to-date sales
+check. Evaluate can be skipped.
+
+### 1. Data
+
+- The dataset's dates, and its counts of parcels, buildings and sales.
+- **Choices:** units, time zone, valuation date (the dataset's legal date by
+  default), and which neighborhood definition to use.
+- **How complete each field is**, for parcels and for sales.
+- **Problems worth knowing:** parcels with no shape, no land area or no
+  neighborhood, buildings with no size, and sales with no parcel.
+
+### 2. Model groups
+
+- **An ordered list of groups.** Each has a name, a color and a rule: *all of*
+  or *any of* a list of conditions. A parcel goes to the first group it
+  matches. The rest are **Unassigned** and get no value.
+- **Conditions** test one field: is one of, isn't one of, at least, at most, is
+  blank, isn't blank. Values are picked from a list with parcel counts.
+- **Suggested groups** come from the words in land use and building type, using
+  OAK box's rules.
+- **Live preview:** each change updates the counts of parcels and of improved
+  and vacant sales, and recolors the map. The backend does this in SQL.
+- **Checks:** a group with no parcels, or with fewer than 15 usable improved
+  sales, is marked. Each group has a **Model this group** box, off by default
+  below 15.
+- **openavmkit decides in the end.** It tags the parcels itself in each job. If
+  its counts differ from the preview's, the step says so.
+
+### 3. Sales
+
+**Which sales count.** The user marks each of the office's sale codes as
+*valid*, *invalid* or *ignored*. A sale counts when:
+
+1. it has no invalid code, and at least one valid code if any code is marked
+   valid;
+2. its price is above zero;
+3. it covers one parcel;
+4. it transfers the whole parcel, or doesn't say how much;
+5. it's within the sales window, five years before the valuation date by
+   default.
+
+**Checking them.** **Check sales** runs openavmkit's time adjustment and sales
+scrutiny. Nothing is dropped without being shown. openavmkit's own settings are
+used for this: `write_flags` lists every flagged sale, `keep_file` holds the
+ones to keep, and `invalid_key_file` the ones to exclude.
+
+**Reviewing them:**
+
+- **The funnel:** all sales, then how many each rule removed, then the sales
+  used, by model group.
+- **A table and a map** of sales, filtered by group and status, with each
+  flag's reason in plain words.
+- **Keep** or **Exclude** on any sale, with an optional note. A flagged sale is
+  left out unless kept. Keep also overrides the code rule, but not the rules on
+  price, several parcels, or partial transfers.
+- **Time adjustment** can be turned off. The step shows each group's index.
+
+Changing a rule or a decision marks the check **out of date**, until it's run
+again.
+
+### 4. Evaluate
+
+The office's existing values, against what parcels sold for. This is available
+when the dataset was made with a valuation.
+
+- **What the value is:** the parcel's value plus its improvements' (the
+  default), or the parcel's value alone. The page shows a few parcels both ways,
+  so the right choice is easy to see.
+- **The ratio study,** by model group: number of sales, median ratio, COD, PRD
+  and PRB, with 90% intervals where openavmkit gives them.
+- **Standards:** each group has an IAAO property category, *residential* by
+  default. The median ratio, COD and PRB are marked met or missed against that
+  category's range, taken from OAK box. PRD is shown but not judged. A group
+  with fewer than 5 sales isn't judged.
+- **A map** of sales colored by ratio.
+
+### 5. Variables
+
+- **A table of fields** the models can use, with how complete each one is and
+  how many different values it has.
+- **Two lists per model group,** one for linear models and one for
+  machine-learning models, as in OAK box. They start with the usual fields the
+  data has: land and building size, age, quality, condition, bedrooms,
+  bathrooms, neighborhood and location.
+- **Blanks:** linear models can't use a field with blanks. Such a field is
+  marked, and left out of the linear list by default.
+- Existing values and sale prices can't be chosen, because they would leak the
+  answer into the model.
+
+### 6. Models
+
+- **Each group starts with LightGBM, MRA and Multi-MRA,** plus openavmkit's
+  ensemble of them. Any can be turned off for a group.
+- **Run models** queues a run, with an optional name.
+- **Live progress:** the stage, the message, a bar, the time so far, and
+  **Cancel**. The page can be left and reopened.
+- **The run list** shows every run with its status, who started it, and when.
+
+### 7. Results
+
+For one finished run:
+
+- **How the models did:** the figures from Evaluate, for each model and the
+  ensemble, by group. They use predictions for sales the model didn't train on.
+  The office's existing values are shown beside them, on the same sales.
+- **The final values** come from the ensemble, or from the only model when
+  there's just one.
+- **A value map,** colored by value or by value per unit of area. Clicking a
+  parcel shows its characteristics, value, existing value and sales.
+- **The settings the run used,** read-only.
+- **Download** the values as CSV or Parquet.
+
+## Run files
+
+Each finished run keeps these on the volume. They follow civil-os's workflow
+intent, so they can be registered later. civil-os hasn't fixed the final
+format, so publishing may need a small conversion.
+
+| File | Holds |
+|---|---|
+| `run.json` | The dataset's ID, the settings, sale decisions, and the versions of Model Runner and openavmkit |
+| `predictions.parquet` | Per parcel: `parcel_id`, `model_group`, `market_value` |
+| `model_predictions.parquet` | The same for each model |
+| `sales.parquet` | Per sale used: `sale_id`, `parcel_id`, time-adjusted price, and whether it was for training or testing |
+| `openavmkit/settings.json` | The settings file openavmkit was given |
+| `log.txt` | The job's log |
+
+They hold no copies of dataset fields, which are named by the dataset's ID.
+
+## Maps
+
+- **Tiles:** the backend serves vector tiles from PostGIS (`ST_AsMVT`), behind
+  the session. A tile holds shapes and parcel IDs. Colors come separately, so
+  changing a group doesn't reload the shapes.
+- **Zoomed out,** or where a parcel's shape is too small to see, parcels are
+  drawn as points.
+- **The basemap** is a MapLibre style URL from config, as in Record Keeper.
+
+## Configuration and running it
+
+Settings come from environment variables, checked with Zod (backend) or
+Pydantic (worker) at startup: the civil-os gateway URL, client ID and secret,
+scope, the app's own URL, database URL, session key, volume path and basemap
+URL. A missing one stops startup, and the message names it.
+
+- **Three images:** frontend (static files on nginx, which also proxies `/api`),
+  backend, and worker. All run as a non-root user and keep nothing outside
+  Postgres and the volume.
+- **`compose.yaml`** runs them with PostGIS, against any civil-os instance.
+- **A demo profile** adds a stand-in for civil-os that serves a synthetic
+  dataset, so the app can be developed and tested without an instance.
+- **Deploying Model Runner to a cluster** is a goal after everything else here,
+  and gets its own spec where deployments are kept. The images need no change
+  for it, but a cluster needs a volume the backend and workers can share.
+
+**Size:** the prototype is tested at 10,000 parcels. OAK box measured openavmkit
+at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
+
+## Licensing
+
+- **This repo is MIT.** The first implementation PR adds `LICENSE`.
+- **openavmkit is AGPL-3.0 or commercial.** Only the worker imports it, and it
+  runs as a separate program that shares a database and files with the rest.
+- **The worker image** contains openavmkit, so it's distributed under
+  AGPL-3.0's terms: with its license, and a link to the exact source of
+  openavmkit and the worker. The app's footer has the same link.
+- **Code adapted from OAK box** (MIT) keeps its copyright notice.
+- **Changes to openavmkit** go upstream. The worker doesn't patch it.
+
+## Data and privacy
+
+- **Only synthetic data** goes in this repo: fixtures, tests, screenshots and
+  docs. That includes names of jurisdictions with real data.
+- **Datasets hold no owner names,** and Model Runner doesn't ask for them.
+- **Logs** never hold tokens, cookies or signed URLs.
+
+## Testing
+
+- **A synthetic dataset generator** writes files in civil-os's format: about
+  2,000 parcels, with prices from a known formula, several sales codes, and the
+  awkward cases above.
+- **Worker:** the mapping to openavmkit for each awkward case, and one full
+  run. Its values must have a median ratio between 0.90 and 1.10 against the
+  known prices.
+- **Group rules:** the SQL preview and openavmkit's own tagging give the same
+  group for every synthetic parcel.
+- **Backend:** sign-in, the owner-only rule on every call that changes data,
+  out-of-date saves, and claiming, cancelling and losing jobs.
+- **Browser:** one test does the whole success test against the demo profile.
+
+## Acceptance criteria
+
+1. The success test passes against the demo profile, and against a real
+   civil-os instance.
+2. A second user can view the project and duplicate it. The backend refuses
+   their attempts to change the original.
+3. Cancelling a run stops its processes within 15 seconds. The project is
+   unchanged and can run again.
+4. Killing a worker during a run marks the run failed within 90 seconds.
+5. Editing a project after a run changes nothing in that run's results.
+6. No token reaches the browser, checked in the browser test's network log.
+7. The worker image includes openavmkit's license and a link to its source.
+
+## Out of scope
+
+- Land values, and models for vacant land on its own
+- Comparing runs with each other
+- Enrichment, such as Census or OpenStreetMap data
+- Testing variables, the Outliers step, and choosing model engines beyond the
+  three
+- Printable reports
+- Neighborhood sets and land tables from Land Painter
+- Publishing runs to civil-os
+- Several people editing one project, sharing sale decisions between projects,
+  and private projects
+- Deleting datasets, projects or runs
