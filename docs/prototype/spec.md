@@ -46,6 +46,7 @@ A colleague can then open the same project and see all of it.
 | Backend | TypeScript, Hono, Zod, tRPC. |
 | Workers | Python, the only place openavmkit runs. |
 | Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. |
+| Schema and migrations | **Drizzle for now** (owner, 2026-12-28). Atlas, which civil-os uses, may replace it later ([Database schema](#database-schema)). |
 | Sign-in | OIDC, through the backend (the backend-for-frontend authorization code flow). |
 | Sharing | **The owner edits, everyone views, anyone can duplicate** (owner, 2026-12-28). Working on one project together can come later. |
 | Existing values | **A parcel's value plus its improvements'.** civil-os's parcel valuations hold the land's value only (owner, 2026-12-28). |
@@ -62,8 +63,6 @@ These are proposals:
 2. **Parcels and sales are copied into Postgres**, beside the files, so the
    TypeScript backend can preview groups, page through sales and draw maps
    without Python.
-3. **Drizzle for the schema and migrations**, rather than Atlas, which civil-os
-   uses ([Database schema](#database-schema)).
 
 ## Known limitations
 
@@ -199,6 +198,8 @@ gateway lists that client ID as allowed.
 - **Keys:** `dataset_parcels` is keyed by dataset and parcel, and `run_values` by
   run and parcel. Foreign keys join the app's own tables. civil-os IDs are stored
   without them, since those records live elsewhere.
+- **Room to switch to Atlas.** The migrations are plain SQL, and only the backend
+  uses Drizzle, so a switch wouldn't touch the worker or the stored data.
 - **Its own database.** Model Runner never connects to civil-os's.
 - **During the prototype,** the migrations may be replaced and the database
   reset. From the first use on real work, they only move forward.
