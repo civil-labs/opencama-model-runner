@@ -480,7 +480,8 @@ These files hold no copies of dataset fields, which are named by the dataset's I
 Settings come from environment variables, checked with Zod (backend) or
 Pydantic (worker) at startup: the civil-os gateway URL, client ID and secret,
 scope, the app's own URL, database URL, session key, volume path and basemap
-URL. A missing one stops startup, and the message names it.
+URL. A missing one stops startup, and the message names it. [Logging](#logging)
+has its own settings, all optional.
 
 - **Three images:** frontend (static files on nginx, which also proxies `/api`),
   backend, and worker. All run as a non-root user and keep nothing outside
@@ -495,6 +496,68 @@ URL. A missing one stops startup, and the message names it.
 
 **Size:** the prototype is tested at 10,000 parcels. OAK box measured openavmkit
 at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
+
+## Logging
+
+The backend and worker write [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/logs/data-model/)
+logs, using its SDKs for Node and Python. An OpenTelemetry Collector can read them
+without rules for converting fields.
+
+- **Where they go:** standard output, one JSON object per line, in OpenTelemetry's
+  own [OTLP JSON format](https://opentelemetry.io/docs/specs/otel/protocol/file-exporter/).
+  Each line is written at once, so a crash doesn't lose the last ones.
+- **Sending them straight to a collector** instead takes only OpenTelemetry's
+  standard settings: `OTEL_LOGS_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT`.
+  The default is `otlp/stdout`.
+- **Levels:** `LOG_LEVEL` is `debug`, `info` (the default), `warn` or `error`. For
+  local development, `LOG_FORMAT=pretty` prints readable lines instead of JSON.
+
+### What a record holds
+
+| Field | Value |
+|---|---|
+| Resource | `service.name` (`model-runner-backend` or `model-runner-worker`), `service.version`, `service.instance.id` |
+| Severity | OpenTelemetry's number and text: `DEBUG` 5, `INFO` 9, `WARN` 13, `ERROR` 17, `FATAL` 21 |
+| Body | A short, fixed message. Anything that varies is an attribute |
+| Event name | For the events below, such as `model_runner.job.finished` |
+| Trace and span IDs | Those of the request or job ([Following a request](#following-a-request)) |
+| Attributes | OpenTelemetry's [standard names](https://opentelemetry.io/docs/specs/semconv/) where one exists. Otherwise, names starting with `model_runner.`, such as `model_runner.job.id` |
+
+### What is logged
+
+| When | Level | Attributes |
+|---|---|---|
+| A request finishes, except health checks | `INFO`, or `ERROR` for a 5xx | `http.request.method`, `http.route`, `url.path`, `http.response.status_code`, how long it took, and `user.id` once signed in |
+| Someone signs in or out, is refused, or loses their session | `INFO`, or `WARN` if refused | `user.id` when known, and the reason |
+| A call to civil-os fails | `WARN` | The RPC, its error code, and how long it took |
+| A job is queued, starts, finishes, fails, is cancelled or loses its worker | `INFO`; `ERROR` for a failure or a lost worker | The job's ID, kind, project and run, and how long it took |
+| Startup and shutdown | `INFO`, or `FATAL` if startup fails | The setting at fault, by name only |
+
+Errors in our own code carry `exception.type`, `exception.message` and
+`exception.stacktrace`.
+
+### Following a request
+
+- **The backend continues the caller's trace** from a valid W3C `traceparent`
+  header, or starts one.
+- **It passes the trace on** to civil-os in the same header, so one trace ID finds a
+  request in both apps' logs.
+- **A job row stores the trace** of the request that queued it, and the worker logs
+  under it. One ID covers a run from the click to the result.
+- **Spans are made only to supply these IDs.** Exporting traces and metrics is out
+  of scope.
+
+### What isn't in them
+
+- **openavmkit's own output.** It prints plain text, which can quote property data,
+  so it goes to the job's `log.txt` on the volume. When openavmkit fails, the log
+  record has the job's ID and `exception.type` only. The message and traceback are
+  in `log.txt`.
+- **nginx.** Its access log is off, because the backend logs every API request. Its
+  errors stay in nginx's own format, the one exception to this section.
+- **Secrets and personal data:** never tokens, cookies, session IDs, authorization
+  codes, signed URLs, query strings, request or response bodies, names, email
+  addresses or property data. `user.id` is Model Runner's own ID.
 
 ## Licensing
 
@@ -512,7 +575,8 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 - **Only synthetic data** goes in this repo: fixtures, tests, screenshots and
   docs. That includes names of jurisdictions with real data.
 - **Datasets hold no owner names,** and Model Runner doesn't ask for them.
-- **Logs** never hold tokens, cookies or signed URLs.
+- **Logs** never hold secrets, personal data or property data
+  ([Logging](#what-isnt-in-them)).
 
 ## Testing
 
@@ -526,6 +590,9 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
   group for every synthetic parcel.
 - **Backend:** sign-in, refusing disabled users, the owner-only rule on every call that changes data,
   out-of-date saves, and claiming, cancelling and losing jobs.
+- **Logs:** every line the backend and worker print during their tests parses as
+  OTLP JSON. None contains the tests' tokens, cookies, signed URLs, names or email
+  addresses.
 - **Browser:** one test does the whole success test against the demo profile.
 
 ## Acceptance criteria
@@ -544,6 +611,9 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 8. The worker image includes openavmkit's license and a link to its source.
 9. Disabling a user stops their open session at its next request, and they can't
    sign in again. Their projects and runs stay.
+10. An OpenTelemetry Collector reads the backend's and worker's output with no rules
+    for converting fields. Searching it for one trace ID finds a run's request and
+    all its job records.
 
 ## Out of scope
 
@@ -560,6 +630,7 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 - Testing variables, the Outliers step, and choosing model engines beyond the
   three
 - Printable reports
+- Exporting traces and metrics, and collecting errors from the browser
 - Neighborhoods made for modeling, until civil-os settles their format
   ([Neighborhoods](#neighborhoods))
 - Land tables from Land Painter
