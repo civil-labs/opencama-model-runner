@@ -7,7 +7,7 @@
 | **Status** | Draft. Accepted when merged. |
 | **Intent** | None. Started directly from a spec brainstorm on 2026-12-28, because the prototype is needed right away. |
 | **Part of** | civil-os's [assessment workflow](https://github.com/civil-labs/civil-os/blob/main/docs/assessment-workflow/intent.md) |
-| **Depends on** | civil-os's [modeling datasets](https://github.com/civil-labs/civil-os/blob/main/api/proto/public/README.md) API, on civil-os `main` and first released after v0.10.0 |
+| **Depends on** | civil-os **v0.11.0** or later, the first release with the [modeling datasets](https://github.com/civil-labs/civil-os/blob/v0.11.0/api/proto/public/README.md#modeling-datasets) API |
 
 Model Runner is a shared web app for valuing parcels with
 [openavmkit](https://github.com/larsiusprime/openavmkit). A modeler picks a
@@ -114,9 +114,10 @@ browser ──cookie──▶ backend (Hono, tRPC) ──access token──▶ c
 
 ### civil-os client
 
-The published SDK (`@civil-labs/civil-os-api` 0.8.0) doesn't have the datasets
-API yet. Until a release does, the backend generates its client from civil-os's
-public protos at a pinned commit. Swapping in the SDK changes imports only.
+The backend uses the published SDK, `@civil-labs/civil-os-api`, on **0.9.x**.
+0.9.0, released with civil-os v0.11.0, is the first with the datasets and
+operations APIs. Before 1.0 a new minor version can break the API, so moving past
+0.9 is a deliberate change.
 
 ## Sign-in
 
@@ -238,6 +239,8 @@ Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
 1. The user picks a dataset from civil-os, or asks for a new one with a legal
    date, a sales start date and, optionally, a valuation to compare against. A
    new one is a civil-os operation, which the page follows until it finishes.
+   An instance that can't make datasets, because it doesn't run civil-os's
+   job-runner, answers `UNAVAILABLE`. The page says so.
 2. The backend gets signed URLs, streams each file to the volume, and checks
    its size and SHA-256. It asks for new URLs if they expire on the way.
 3. The backend queues `import_dataset`.
@@ -456,7 +459,8 @@ URL. A missing one stops startup, and the message names it.
 - **Three images:** frontend (static files on nginx, which also proxies `/api`),
   backend, and worker. All run as a non-root user and keep nothing outside
   Postgres and the volume.
-- **`compose.yaml`** runs them with PostGIS, against any civil-os instance.
+- **`compose.yaml`** runs them with PostGIS, against any civil-os instance on v0.11.0
+  or later.
 - **A demo profile** adds a stand-in for civil-os that serves a synthetic
   dataset, so the app can be developed and tested without an instance.
 - **Deploying Model Runner to a cluster** is a goal after everything else here,
@@ -468,7 +472,7 @@ at 2.65 GB of memory for 50,000 parcels, so a worker gets 4 GB by default.
 
 ## Licensing
 
-- **This repo is MIT.** The first implementation PR adds `LICENSE`.
+- **This repo is MIT** (`LICENSE`).
 - **openavmkit is AGPL-3.0 or commercial.** Only the worker imports it, and it
   runs as a separate program that shares a database and files with the rest.
 - **The worker image** contains openavmkit, so it's distributed under
