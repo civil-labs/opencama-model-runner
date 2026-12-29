@@ -326,7 +326,7 @@ versions in effect on its own date, which openavmkit prefers over today's.
 | `bldg_count` | The number of buildings |
 | `bldg_year_built`, `bldg_effective_year_built` | The main building's |
 | `bldg_rooms_bed`, `bldg_rooms_bath_full`, `bldg_rooms_bath_half` | The sum over the parcel's buildings |
-| `bldg_quality_num`, `bldg_condition_num` | The main building's quality and condition modifiers |
+| `bldg_quality_num`, `bldg_condition_num` | The main building's own quality and condition modifiers, or else its quality's and condition's |
 | `sale_price`, `sale_date` | `transfer_amount`; `transfer_timestamp`, as a date in the project's time zone |
 | `assr_market_value` | The existing value ([Evaluate](#4-evaluate)) |
 | Extra fields | Each `properties.*` column, the land use type, and the improvement's names for quality and condition |
@@ -336,10 +336,11 @@ versions in effect on its own date, which openavmkit prefers over today's.
   default) or metric units, converted once by the worker.
 - **Vacant** means the parcel has no building on that date. openavmkit's own
   rule is a blank finished area, which would treat a building with no recorded
-  size as vacant land. Such parcels are counted and shown on the Data step.
-- **Missing land area:** openavmkit fills it from the parcel's shape. That's
-  wrong for condo units stacked on one shape, so parcels that share a shape
-  keep a blank area.
+  size as vacant land. **A parcel with a building but no size on any of them gets
+  no value.** It and its sales are kept out of openavmkit's input. The Data step
+  counts these parcels, and maps show them as not valued.
+- **Missing land area** is filled from the parcel's shape. That's wrong for condo
+  units stacked on one shape, so parcels that share a shape keep a blank area.
 - **A parcel with no shape** is still valued where a model allows it, and isn't
   on the map.
 
@@ -434,7 +435,15 @@ ones to keep, and `invalid_key_file` the ones to exclude.
 - **Keep** or **Exclude** on any sale, with an optional note. A flagged sale is
   left out unless kept. Keep also overrides the code rule, but not the rules on
   price, several parcels, or partial transfers.
-- **Time adjustment** can be turned off. The step shows each group's index.
+- **Time adjustment** brings older prices to the valuation date. The step shows each
+  group's index. It's on by default, and can be turned off **for each group**. Then
+  that group's prices are used as they are, in its models and its ratio studies.
+- **A warning for few sales:** a group with time adjustment on and fewer than 300 used
+  sales is marked: *"This group has only 28 sales, so its price index may be following
+  noise, and could be off by 10% or more. Check that the
+  index looks reasonable. If it doesn't, turn time adjustment off. Older sales then
+  won't reflect how prices have changed since."* It's a warning only, and doesn't stop
+  the user from confirming the step.
 
 Changing a rule or a decision marks the check **out of date**, until it's run
 again.
@@ -502,7 +511,7 @@ format, so publishing may need a small conversion.
 | `run.json` | The dataset's ID, the settings, sale decisions, and the versions of Model Runner and openavmkit |
 | `predictions.parquet` | Per parcel: `parcel_id`, `model_group`, `market_value` |
 | `model_predictions.parquet` | The same for each model |
-| `sales.parquet` | Per sale used: `sale_id`, `parcel_id`, time-adjusted price, and whether it was for training or testing |
+| `sales.parquet` | Per sale used: `sale_id`, `parcel_id`, model group, time-adjusted price, and the fold it was held out in. openavmkit holds out every sale once |
 | `contributions_sales.parquet` | Per sale, for each model and the ensemble: the dollars each variable adds (SHAP values for LightGBM, the equivalent for the linear models), the base value, the prediction, and how far the sum is from it |
 | `contributions_universe.parquet` | The same for every valued parcel |
 | `openavmkit/settings.json` | The settings file openavmkit was given |

@@ -75,8 +75,8 @@ The owner accepted these on 2026-12-28.
 
 ## Findings from planning
 
-Read in openavmkit at the pinned commit, `f49c618`. Nothing has been run yet: PR 1
-does that.
+Read in openavmkit at the pinned commit, `f49c618`. Findings 15 on come from
+running it in PR 1.
 
 1. **`is_vacant` is openavmkit's own.** It turns a blank finished area into 0,
    marks the parcel vacant and removes its building's characteristics. A flag from
@@ -117,6 +117,37 @@ does that.
 14. **It logs job arguments and full tracebacks.** Arguments hold only our job's ID.
     Tasks catch their own errors and raise a plain one, so an openavmkit message that
     quotes property data can't reach the logs.
+15. **Linear models silently lose text values that have a space or punctuation.** It
+    makes a column named `neighborhood_Mill Creek`, renames it to
+    `neighborhood_Mill_Creek`, and then looks for the old name. MRA ran without error
+    and ignored nearly every neighborhood. The worker gives openavmkit codes with only
+    letters and digits, and keeps a lookup back to the real names.
+16. **Its location and area step fills every blank land area from the shape,** and
+    stops if one is still blank. The worker turns that step off and does the work
+    itself, leaving condos that share a shape blank.
+17. **It leaves out parcels with no shape.** The spec values them, so the worker gives
+    them a tiny stand-in shape. Nothing in our runs measures shapes, and their latitude
+    and longitude stay blank.
+18. **Its rules read a blank number as 0,** and vacant land has made-up building values.
+    "Built at most 1950" would match a vacant lot. Each condition checks for blanks
+    itself.
+19. **A sale of a retired parcel has nothing to value,** since the parcel isn't in the
+    universe. These get their own line in the funnel.
+20. **It cross-validates in five folds,** so every sale gets a value from a model that
+    didn't train on it. There's no separate set of test sales. `sales.parquet` gives
+    each sale's fold instead.
+21. **Its time index follows noise in a small group.** With 28 condo sales it brought
+    prices to 0.69 of their true level, though the county's trend is a steady 4% a
+    year. Repeated on random samples of house sales, one index in ten was off by at
+    least 12% to 20% with 30 to 200 sales, and by 7% to 9% with 500. But not adjusting
+    was typically about 9% off, so neither is always safer. The user chooses for each group, with a warning below 300 sales.
+    openavmkit's own `use: false` isn't enough: it still adjusts the prices that ratio
+    studies use. The worker gives a group that's off a flat index instead.
+22. **Two runs on one machine slow each other down many times over,** because each
+    process starts a thread for every core and they wait by spinning. The worker gives
+    each process one thread. Four runs at once then took 18 to 29 seconds each.
+23. **A group with too few sales is skipped,** and the rest of the run goes on. The run
+    says which group has no values.
 
 ## Reading the spec
 
@@ -167,9 +198,9 @@ the spec needs, this is where we find out.
 - One function picks the versions in effect on a date. The universe uses the legal
   date, and each sale its own.
 - Writes `parcels.parquet` (sorted by location, with shapes in Web Mercator and
-  their bounds) and `sales.parquet`, then openavmkit's inputs from those.
-- Main building, sums, unit conversion, blank land area for shared shapes, and
-  decision 1.
+  their bounds) and `sales.parquet`, in metric and the same for every project.
+- Main building, sums, land area from the shape unless it's shared, and which
+  parcels decision 1 covers.
 - Counts of each problem the Data step reports.
 - Tests: one per row of the spec's mapping table, and one per awkward case.
 
@@ -178,6 +209,9 @@ the spec needs, this is where we find out.
 - A Pydantic `ProjectSettings` with units, time zone, valuation date, neighborhood
   source, groups, sale codes, window, decisions, time adjustment, variables and
   models.
+- Writes openavmkit's input files from the prepared ones, in the project's units,
+  without decision 1's parcels. Text values are codes (finding 15).
+- Picks the sales that count, and gives each other sale one reason.
 - Turns it into openavmkit's `settings.json`: group filters, `use_sales_from`,
   `write_flags`, `keep_file`, `invalid_key_file`, variables per engine, the three
   engines and the ensemble.
@@ -192,6 +226,8 @@ the spec needs, this is where we find out.
   and its output goes to `log.txt`.
 - Cancelling asks first, then ends the process group after 10 seconds. A child
   killed for memory gives a plain message.
+- Collects the sales check: each sale's status, flags, time indexes, and the ratio
+  study of existing values.
 - Collects the spec's run files: values, each model's values, sales used,
   contributions with civil-os's names, and `run.json`.
 - Computes the ratio study: median, COD, PRD and PRB with intervals, by group,
@@ -387,8 +423,9 @@ group for every synthetic parcel.
 ## PR 7: sales and evaluate (`feat/sales-and-evaluate`)
 
 **7.1 Sale rules** (`feat: choose which sales count`): marking codes, the window,
-the five rules, and time adjustment on or off. Test: the backend's counts match
-the worker's for every rule.
+the five rules, and time adjustment on or off for each group, with the spec's
+warning for few sales. Tests: the backend's counts match the worker's for every
+rule; and the warning shows below 300 sales, and not when adjustment is off.
 
 **7.2 Sales review** (`feat: review flagged sales`): the check job, funnel, table
 and map, reasons in plain words, keep and exclude with notes, and the out-of-date
