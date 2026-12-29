@@ -4,6 +4,7 @@ import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import type { ApiContext } from './api/procedures.ts'
 import { appRouter } from './api/router.ts'
+import { tileRoutes } from './api/tiles.ts'
 import { IdentityProvider } from './auth/oidc.ts'
 import { authRoutes, checkOrigin, loadSession } from './auth/routes.ts'
 import { Sessions, type Session } from './auth/sessions.ts'
@@ -66,6 +67,7 @@ export function createApp(services: Services, frontend = FRONTEND) {
       },
     }),
   )
+  app.route('/api/tiles', tileRoutes(services))
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
   app.route('/', serveFrontend(frontend))
 

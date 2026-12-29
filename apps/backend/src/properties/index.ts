@@ -3,10 +3,12 @@
  * on them is in this folder, so that another database could take DuckDB's place.
  */
 import { join } from 'node:path'
-import type { ProjectSettings } from '@model-runner/contracts'
+import type { DuckDBBlobValue } from '@duckdb/node-api'
+import { PARCEL_LAYER, type ProjectSettings } from '@model-runner/contracts'
 import type { DatasetSummary } from '../datasets/summary.ts'
 import { column, DuckDB, Parameters, text, type DuckDBOptions } from './duckdb.ts'
 import { fieldOf, groupOf, NOT_VALUED, saleCounts, UNASSIGNED, valueOf } from './rules.ts'
+import { degrees, TILE_BUFFER, TILE_UNITS, tileArea, type Tile } from './tiles.ts'
 
 export { NOT_VALUED, UNASSIGNED, UnknownField } from './rules.ts'
 
@@ -131,6 +133,41 @@ export class Properties {
       unassigned: countsOf(UNASSIGNED),
       notValued: parcelsIn.get(NOT_VALUED) ?? 0,
     }
+  }
+
+  /** [west, south, east, north] of all parcels in degrees, or null if none has a shape. */
+  async bounds({ folder }: Imported): Promise<[number, number, number, number] | null> {
+    type Box = { min_x: number | null; min_y: number; max_x: number; max_y: number }
+    const [box] = await this.#db.query<Box>(`
+      select min(min_x) as min_x, min(min_y) as min_y, max(max_x) as max_x, max(max_y) as max_y
+      from ${this.#file(folder, 'parcels')}`)
+    if (!box || box.min_x === null) return null
+    return [...degrees(box.min_x, box.min_y), ...degrees(box.max_x, box.max_y)]
+  }
+
+  /**
+   * One map tile, with parcels' IDs and shapes. A shape too small to see, and every one
+   * when zoomed out, is a point.
+   */
+  async tile(folder: string, tile: Tile): Promise<Uint8Array> {
+    const { box, buffer, smallest } = tileArea(tile)
+    const [west, south, east, north] = box
+    const p = new Parameters()
+    const envelope = `ST_Extent(ST_MakeEnvelope(${p.list(box)}))`
+    const small = `greatest(max_x - min_x, max_y - min_y) < ${p.add(smallest)}`
+    // The bounds come first, so that most of the file is never read.
+    const [row] = await this.#db.query<{ tile: DuckDBBlobValue | null }>(
+      `select ST_AsMVT(features, '${PARCEL_LAYER}', ${TILE_UNITS}, 'geom') as tile from (
+        select parcel_id as id, ST_AsMVTGeom(
+          case when ${small} then ST_Point(point_x, point_y) else ST_GeomFromWKB(shape) end,
+          ${envelope}, ${TILE_UNITS}, ${TILE_BUFFER}, true) as geom
+        from ${this.#file(folder, 'parcels')}
+        where max_x >= ${p.add(west - buffer)} and min_x <= ${p.add(east + buffer)}
+          and max_y >= ${p.add(south - buffer)} and min_y <= ${p.add(north + buffer)}
+      ) features where geom is not null`,
+      p,
+    )
+    return row?.tile?.bytes ?? new Uint8Array()
   }
 
   #file(folder: string, name: 'parcels' | 'sales'): string {
