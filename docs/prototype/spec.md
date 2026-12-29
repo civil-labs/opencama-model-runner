@@ -43,7 +43,7 @@ A colleague can then open the same project and see all of it.
 | Product design | **OAK box's step flow and choices**, unless this spec says otherwise. The code is rebuilt for a shared web app, not forked. |
 | Look | **Record Keeper's plain layouts**: a navbar, a map beside a pane, and plain HTML elements. None of OAK box's wood and paper. |
 | Frontend | React, TypeScript, Vite, StyleX, MapLibre, TanStack Router, TanStack Query, Zod, tRPC. |
-| Backend | TypeScript, Hono, Zod, tRPC. |
+| Backend | TypeScript, Hono, Zod, tRPC. **It also serves the built frontend,** so there's no nginx or other web server (owner, 2026-12-28). |
 | Workers | Python, the only place openavmkit runs. |
 | Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. |
 | Schema and migrations | **Drizzle for now** (owner, 2026-12-28). Atlas, which civil-os uses, may replace it later ([Database schema](#database-schema)). |
@@ -96,11 +96,28 @@ browser ──cookie──▶ backend (Hono, tRPC) ──access token──▶ c
   files the backend has already downloaded.
 - **The browser talks only to the backend**, and to the basemap host.
 
+### Serving the frontend
+
+The backend's image holds the built frontend, and Hono serves it from the same
+origin as the API.
+
+- **Paths:** `/api/*` is the API, sign-in, map tiles and downloads. An unknown path
+  there is a 404. Everything else is a file from the build or, for the app's own
+  pages, `index.html`. A missing file under `/assets/` is a 404, not the app.
+- **Caching:** files under `/assets/` have a hash in their name and are cached for a
+  year. `index.html` is checked on every load, so a new release shows up at once.
+- **No session needed:** the frontend's files hold no data. Everything under
+  `/api/` needs one, except sign-in and the health check.
+- **Security headers** go on every response. They include a content security policy
+  that allows only the app's own scripts, and connections only to the app and the
+  basemap's hosts.
+- **In development,** Vite serves the frontend and passes `/api` to the backend.
+
 ### Repository layout
 
 | Path | What |
 |---|---|
-| `apps/frontend` | The React app |
+| `apps/frontend` | The React app, built into the backend's image |
 | `apps/backend` | The Hono server, tRPC routers, and database migrations |
 | `apps/worker` | The Python worker, managed with `uv` |
 | `packages/contracts` | Zod schemas shared by the frontend and backend, including project settings |
@@ -122,7 +139,7 @@ operations APIs. Before 1.0 a new minor version can break the API, so moving pas
 
 ## Sign-in
 
-1. A request without a valid session gets a 401, and the frontend sends the
+1. An API request without a valid session gets a 401, and the frontend sends the
    browser to `/api/auth/login?return_to=<path>`.
 2. The backend starts an authorization code flow with PKCE, `state` and
    `nonce`. It is a confidential client. `return_to` must be a path in this app.
@@ -483,9 +500,8 @@ scope, the app's own URL, database URL, session key, volume path and basemap
 URL. A missing one stops startup, and the message names it. [Logging](#logging)
 has its own settings, all optional.
 
-- **Three images:** frontend (static files on nginx, which also proxies `/api`),
-  backend, and worker. All run as a non-root user and keep nothing outside
-  Postgres and the volume.
+- **Two images:** backend, which includes the frontend, and worker. Both run as a
+  non-root user and keep nothing outside Postgres and the volume.
 - **`compose.yaml`** runs them with PostGIS, against any civil-os instance on v0.11.0
   or later.
 - **A demo profile** adds a stand-in for civil-os that serves a synthetic
@@ -527,7 +543,7 @@ without rules for converting fields.
 
 | When | Level | Attributes |
 |---|---|---|
-| A request finishes, except health checks | `INFO`, or `ERROR` for a 5xx | `http.request.method`, `http.route`, `url.path`, `http.response.status_code`, how long it took, and `user.id` once signed in |
+| A request finishes, except health checks and the frontend's files | `INFO`, or `ERROR` for a 5xx | `http.request.method`, `http.route`, `url.path`, `http.response.status_code`, how long it took, and `user.id` once signed in |
 | Someone signs in or out, is refused, or loses their session | `INFO`, or `WARN` if refused | `user.id` when known, and the reason |
 | A call to civil-os fails | `WARN` | The RPC, its error code, and how long it took |
 | A job is queued, starts, finishes, fails, is cancelled or loses its worker | `INFO`; `ERROR` for a failure or a lost worker | The job's ID, kind, project and run, and how long it took |
@@ -553,8 +569,6 @@ Errors in our own code carry `exception.type`, `exception.message` and
   so it goes to the job's `log.txt` on the volume. When openavmkit fails, the log
   record has the job's ID and `exception.type` only. The message and traceback are
   in `log.txt`.
-- **nginx.** Its access log is off, because the backend logs every API request. Its
-  errors stay in nginx's own format, the one exception to this section.
 - **Secrets and personal data:** never tokens, cookies, session IDs, authorization
   codes, signed URLs, query strings, request or response bodies, names, email
   addresses or property data. `user.id` is Model Runner's own ID.
@@ -593,6 +607,8 @@ Errors in our own code carry `exception.type`, `exception.message` and
 - **Logs:** every line the backend and worker print during their tests parses as
   OTLP JSON. None contains the tests' tokens, cookies, signed URLs, names or email
   addresses.
+- **Serving the frontend:** the page fallback, both kinds of 404, caching and
+  security headers, checked against the built image.
 - **Browser:** one test does the whole success test against the demo profile.
 
 ## Acceptance criteria
