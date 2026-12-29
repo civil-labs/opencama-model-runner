@@ -1,8 +1,17 @@
-"""A project's settings and the user's decisions on sales: all a run needs besides its dataset."""
+"""A project's settings and the user's decisions on sales: all a run needs besides its dataset.
 
+The backend has the same rules in Zod (packages/contracts/src/project-settings.ts). It exports them
+as project_settings.schema.json, and both are tested on the same examples.
+"""
+
+import json
 from datetime import date
-from typing import Annotated, Literal
+from functools import cache
+from importlib.resources import files
+from typing import Annotated, Any, Literal
+from zoneinfo import available_timezones
 
+from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SETTINGS_VERSION = 1
@@ -13,7 +22,8 @@ LINEAR: tuple[Engine, ...] = ("mra", "multi_mra")
 
 
 class Model(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    # Strict, so that "yes" isn't true and "100" isn't a number, as in Zod.
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
 class ValuesCondition(Model):
@@ -86,6 +96,8 @@ class ProjectSettings(Model):
 
     @model_validator(mode="after")
     def _consistent(self) -> "ProjectSettings":
+        if self.time_zone not in available_timezones():
+            raise ValueError("This isn't a time zone.")
         ids = [g.id for g in self.groups]
         if len(set(ids)) != len(ids):
             raise ValueError("Two model groups have the same ID.")
@@ -98,3 +110,17 @@ class ProjectSettings(Model):
 
 # A sale's ID, and what the user chose for it.
 Decisions = dict[str, Literal["keep", "exclude"]]
+
+
+@cache
+def _schema() -> Draft202012Validator:
+    text = files("model_runner_worker").joinpath("project_settings.schema.json").read_text()
+    return Draft202012Validator(json.loads(text))
+
+
+def read_settings(settings: dict[str, Any]) -> ProjectSettings:
+    """Settings as the backend saved them. Raises ValueError if either side would refuse them."""
+    problems = [e.message for e in _schema().iter_errors(settings)]
+    if problems:
+        raise ValueError("; ".join(problems))
+    return ProjectSettings.model_validate_json(json.dumps(settings))

@@ -4,8 +4,35 @@ A shared web app for valuing parcels with
 [openavmkit](https://github.com/larsiusprime/openavmkit), starting from a
 [Civil OS](https://github.com/civil-labs/civil-os) modeling dataset.
 
-There's no code yet. The prototype's spec is in
-[`docs/prototype/spec.md`](docs/prototype/spec.md).
+It's being built. The prototype's spec is in
+[`docs/prototype/spec.md`](docs/prototype/spec.md), and its plan is in
+[`docs/prototype/plan.md`](docs/prototype/plan.md).
+
+## Running it
+
+You need a civil-os instance on v0.11.0 or later. Copy `.env.example` to `.env`, fill
+it in, then:
+
+```sh
+docker compose up --build --wait
+```
+
+The backend is at <http://localhost:4320>. There's no page there yet.
+
+## Working on it
+
+[mise](https://mise.jdx.dev) installs the right Node, pnpm, Python and uv. The
+backend's tests need Docker.
+
+```sh
+pnpm install
+pnpm typecheck && pnpm lint && pnpm test && pnpm build
+```
+
+[`apps/worker`](apps/worker/README.md) has its own commands. After changing:
+
+- **the project settings**, run `pnpm schema:export`
+- **the database schema**, run `pnpm --filter @model-runner/backend db:generate`
 
 ## Known limitations of the prototype
 

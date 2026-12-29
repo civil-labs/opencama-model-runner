@@ -1,0 +1,12 @@
+This worker is part of OpenCAMA Model Runner, licensed under the MIT license.
+Its source is at https://github.com/civil-labs/opencama-model-runner.
+
+It uses openavmkit, copyright its authors and licensed separately under the GNU
+Affero General Public License, version 3. Its source, unchanged, at the commit
+in this image:
+
+https://github.com/larsiusprime/openavmkit/tree/f49c61892f69d9d6d3fa061510d4871fa16cc694
+
+Its license is in this image, in the package's folder:
+
+.venv/lib/python3.11/site-packages/openavmkit-*.dist-info/licenses

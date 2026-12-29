@@ -1,4 +1,8 @@
-"""Runs the whole pipeline on local files, with no database: for development and tests.
+"""The worker's commands.
+
+    python -m model_runner_worker work
+
+The others run on local files, with no database: for development and tests.
 
 python -m model_runner_worker synthetic <folder> [--parcels 2000] [--seed 1]
 python -m model_runner_worker run <dataset> <settings.json> <out>
@@ -14,7 +18,7 @@ from pathlib import Path
 
 from .pipeline import check_sales, run_models
 from .prepare import prepare
-from .project import ProjectSettings
+from .project import ProjectSettings, read_settings
 from .stages import Progress
 
 
@@ -30,7 +34,13 @@ def main(arguments: list[str] | None = None) -> int:
     run.add_argument("dataset", type=Path)
     run.add_argument("settings", type=Path)
     run.add_argument("out", type=Path)
+    commands.add_parser("work", help="take jobs from the queue until told to stop")
     given = parser.parse_args(arguments)
+
+    if given.command == "work":
+        from .worker import work
+
+        return work()
 
     if given.command == "synthetic":
         from .synthetic import generate
@@ -42,7 +52,7 @@ def main(arguments: list[str] | None = None) -> int:
             outline_points=given.outline_points,
         )
         return 0
-    settings = ProjectSettings.model_validate_json(given.settings.read_text())
+    settings = read_settings(json.loads(given.settings.read_text()))
     seconds = run_pipeline(given.dataset, settings, given.out)
     print(json.dumps(seconds))
     return 0

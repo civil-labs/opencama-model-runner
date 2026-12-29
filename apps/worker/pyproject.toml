@@ -5,16 +5,30 @@ description = "Runs openavmkit on civil-os modeling datasets"
 requires-python = "==3.11.*"
 dependencies = [
   "geopandas",
+  "jsonschema>=4.26.0",
   "numpy",
   "openavmkit",
+  "opentelemetry-exporter-otlp-json-file==0.67b2",
+  "opentelemetry-exporter-otlp-proto-http>=1.46.2",
+  "opentelemetry-sdk>=1.46.2",
   "pandas",
+  "procrastinate==3.12.0",
+  "psycopg[binary,pool]>=3.3.11",
   "pyarrow",
   "pydantic>=2.12",
+  "pydantic-settings>=2.16.4",
   "shapely",
 ]
 
 [dependency-groups]
-dev = ["pandas-stubs", "pyright", "pytest", "pytest-timeout", "ruff"]
+dev = [
+    "pandas-stubs",
+    "pyright",
+    "pytest",
+    "pytest-timeout",
+    "ruff",
+    "types-jsonschema>=4.26.0.20261224",
+]
 
 [build-system]
 requires = ["hatchling"]
