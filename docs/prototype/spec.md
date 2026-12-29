@@ -45,7 +45,7 @@ A colleague can then open the same project and see all of it.
 | Frontend | React, TypeScript, Vite, StyleX, MapLibre, TanStack Router, TanStack Query, Zod, tRPC. |
 | Backend | TypeScript, Hono, Zod, tRPC. **It also serves the built frontend,** so there's no nginx or other web server (owner, 2026-12-28). |
 | Workers | Python, the only place openavmkit runs. |
-| Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. |
+| Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. **Property data is only in files:** the backend queries them with [DuckDB](https://duckdb.org) ([Querying property data](#querying-property-data)). |
 | Schema and migrations | **Drizzle for now** (owner, 2026-12-28). Atlas, which civil-os uses, may replace it later ([Database schema](#database-schema)). |
 | Sign-in | OIDC, through the backend (the backend-for-frontend authorization code flow). |
 | Sharing | **The owner edits, everyone views, anyone can duplicate** (owner, 2026-12-28). Working on one project together can come later. |
@@ -54,16 +54,6 @@ A colleague can then open the same project and see all of it.
 | Land values | **Not in the prototype** (owner, 2026-12-28). Values are for the whole parcel, as in OAK box. |
 | Finished runs | Kept in Model Runner, in a tool-neutral format, until civil-os has an API to [register them](https://github.com/civil-labs/civil-os/blob/main/docs/modeling-runs/intent.md). |
 | License | **MIT** for this repo. The worker image also contains openavmkit, which is AGPL-3.0 ([Licensing](#licensing)). |
-
-## For review
-
-These are proposals:
-
-1. **PostGIS.** The database needs the PostGIS extension, to draw parcels as
-   map tiles without sending every shape to the browser.
-2. **Parcels and sales are copied into Postgres**, beside the files, so the
-   TypeScript backend can preview groups, page through sales and draw maps
-   without Python.
 
 ## Known limitations
 
@@ -84,7 +74,7 @@ browser ──cookie──▶ backend (Hono, tRPC) ──access token──▶ c
                       │        │                               │
                       │        └── downloads dataset files ◀───┘ signed URLs
                       ▼
-                  Postgres (PostGIS)      shared volume
+                  Postgres                shared volume
                       ▲                        ▲
                       └──── worker (Python) ───┘
                               └─ one child process per job: openavmkit
@@ -176,14 +166,11 @@ gateway lists that client ID as allowed.
 | `users` | Its own ID, issuer and subject (unique together), status (`active` or `disabled`), name, email, last sign-in |
 | `sessions` | Hashed session ID, user, encrypted tokens, expiry |
 | `datasets` | One row per imported civil-os dataset, by its civil-os ID: its dates, schema version, status and file location |
-| `dataset_parcels` | One row per parcel in effect on the dataset's legal date: the fields rules can test, existing values, and shape |
-| `dataset_sales` | One row per sale and parcel: price, date, codes, characteristics at the time of sale |
 | `projects` | Name, owner, dataset, settings (JSON), settings version, accepted steps, the project it was duplicated from |
 | `sale_decisions` | A project's keep or exclude choice for one sale, with an optional note |
 | `sales_checks` | A finished sales check: the settings it ran with, its funnel, and its flagged sales |
 | `runs` | A frozen copy of the settings and sale decisions, who started it, status, timings, tool versions, error |
 | `run_metrics` | One row per run, model, model group and sales set: the ratio study's figures |
-| `run_values` | One row per run and valued parcel: its model group and value |
 | `jobs` | The queue ([Jobs](#jobs)) |
 
 - **A dataset is imported once**, however many projects use it.
@@ -199,6 +186,38 @@ gateway lists that client ID as allowed.
   can change without touching anything else.
 - **IDs** in URLs are UUIDs. Parcels and sales keep their civil-os public IDs.
 
+### Querying property data
+
+Imported parcels and sales, and a run's values, never change, so they stay in
+Parquet files instead of being copied into Postgres. DuckDB runs inside the backend
+and reads the files directly. It draws the maps, previews model groups, and fills
+the sales table, without Python or another server.
+
+| Prepared file | Holds |
+|---|---|
+| `parcels.parquet` | One row per parcel in effect on the dataset's legal date: the fields rules can test, existing values, and shape |
+| `sales.parquet` | One row per sale and parcel: price, date, codes, and characteristics at the time of sale |
+
+- **The worker writes them** beside the dataset's own files. It sorts parcels by
+  location and stores their shapes ready for map tiles, so a tile reads only a small
+  part of the file.
+- **A run's values** are read from its `predictions.parquet`
+  ([Run files](#run-files)).
+- **What people decide stays in Postgres,** such as sale decisions. The backend
+  passes what a query needs from there.
+- **Queries are safe to build from rules:** field names must be in the dataset's own
+  list, and values are always parameters. DuckDB can read only the volume, and has a
+  memory limit.
+- **The image includes DuckDB's `spatial` extension.** Nothing is downloaded while
+  the app runs.
+
+**Speed target,** at 10,000 parcels with six tiles requested at once: 95% of group
+previews take under 200 ms, and 95% of tiles under 300 ms, measured in the backend.
+A first trial from Node met this (2026-12-28), with made-up parcels of 41 points
+each. If DuckDB can't meet it in the app, the fallback is to load both files into Postgres and draw
+tiles with PostGIS. All of these queries sit in one backend module, so that switch
+wouldn't touch the rest of the app.
+
 ### Database schema
 
 - **One source of truth:** the tables are defined in TypeScript with Drizzle, in
@@ -210,7 +229,7 @@ gateway lists that client ID as allowed.
 - **Applying them** is a separate step, run from the backend image before the
   backend and workers start. Neither changes the schema itself.
 - **What Drizzle doesn't generate** goes in one repeatable setup script: the
-  PostGIS extension, the roles, and their grants.
+  roles and their grants.
 - **Three roles.** The migrator owns the tables. The backend reads and writes
   rows. The worker can use only the job, dataset, sales check and run tables,
   and can't read `sessions` or `users`.
@@ -221,9 +240,8 @@ gateway lists that client ID as allowed.
   settings are JSON, because they're saved and read whole. They carry a schema
   version. The backend upgrades a project's old settings when it opens it, and
   never rewrites a run's.
-- **Keys:** `dataset_parcels` is keyed by dataset and parcel, and `run_values` by
-  run and parcel. Foreign keys join the app's own tables. civil-os IDs are stored
-  without them, since those records live elsewhere.
+- **Keys:** foreign keys join the app's own tables. civil-os IDs are stored without
+  them, since those records live elsewhere.
 - **Room to switch to Atlas.** The migrations are plain SQL, and only the backend
   uses Drizzle, so a switch wouldn't touch the worker or the stored data.
 - **Its own database.** Model Runner never connects to civil-os's.
@@ -236,7 +254,7 @@ Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
 
 | Kind | Does |
 |---|---|
-| `import_dataset` | Reads the downloaded files, builds the parcel and sales tables, and loads them |
+| `import_dataset` | Reads the downloaded files, and writes the prepared parcel and sales files |
 | `check_sales` | Runs openavmkit's `assemble` and `clean` stages, then the ratio study of existing values |
 | `run_models` | Runs `assemble`, `clean` and `model`, then saves the values and figures |
 
@@ -269,8 +287,9 @@ Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
 2. The backend gets signed URLs, streams each file to the volume, and checks
    its size and SHA-256. It asks for new URLs if they expire on the way.
 3. The backend queues `import_dataset`.
-4. The worker checks that the schema's major version is `1`, builds the tables,
-   and loads them in one transaction, so an import is either complete or absent.
+4. The worker checks that the schema's major version is `1`, and writes the prepared
+   files to a temporary folder. It renames the folder and marks the dataset ready
+   only when they're complete, so an import never looks finished when it isn't.
 
 Failed imports say why, and can be retried.
 
@@ -368,7 +387,7 @@ check. Evaluate can be skipped.
 - **Suggested groups** come from the words in land use and building type, using
   OAK box's rules.
 - **Live preview:** each change updates the counts of parcels and of improved
-  and vacant sales, and recolors the map. The backend does this in SQL.
+  and vacant sales, and recolors the map. The backend does this with DuckDB.
 - **Checks:** a group with no parcels, or with fewer than 15 usable improved
   sales, is marked. Each group has a **Model this group** box, off by default
   below 15.
@@ -485,11 +504,13 @@ These files hold no copies of dataset fields, which are named by the dataset's I
 
 ## Maps
 
-- **Tiles:** the backend serves vector tiles from PostGIS (`ST_AsMVT`), behind
-  the session. A tile holds shapes and parcel IDs. Colors come separately, so
+- **Tiles:** the backend makes vector tiles with DuckDB (`ST_AsMVT`), behind the
+  session. A tile holds shapes and parcel IDs. Colors come separately, so
   changing a group doesn't reload the shapes.
-- **Zoomed out,** or where a parcel's shape is too small to see, parcels are
-  drawn as points.
+- **Shapes from zoom 14.** Further out, or where a shape is too small to see,
+  parcels are drawn as points. A zoom 13 tile can hold 8,000 outlines, too many to
+  draw quickly.
+- **Tiles are cached in the browser,** because a dataset never changes.
 - **The basemap** is a MapLibre style URL from config, as in Record Keeper.
 
 ## Configuration and running it
@@ -502,8 +523,8 @@ has its own settings, all optional.
 
 - **Two images:** backend, which includes the frontend, and worker. Both run as a
   non-root user and keep nothing outside Postgres and the volume.
-- **`compose.yaml`** runs them with PostGIS, against any civil-os instance on v0.11.0
-  or later.
+- **`compose.yaml`** runs them with Postgres, against any civil-os instance on
+  v0.11.0 or later.
 - **A demo profile** adds a stand-in for civil-os that serves a synthetic
   dataset, so the app can be developed and tested without an instance.
 - **Deploying Model Runner to a cluster** is a goal after everything else here,
@@ -600,7 +621,7 @@ Errors in our own code carry `exception.type`, `exception.message` and
 - **Worker:** the mapping to openavmkit for each awkward case, and one full
   run. Its values must have a median ratio between 0.90 and 1.10 against the
   known prices.
-- **Group rules:** the SQL preview and openavmkit's own tagging give the same
+- **Group rules:** the preview and openavmkit's own tagging give the same
   group for every synthetic parcel.
 - **Backend:** sign-in, refusing disabled users, the owner-only rule on every call that changes data,
   out-of-date saves, and claiming, cancelling and losing jobs.
@@ -609,6 +630,9 @@ Errors in our own code carry `exception.type`, `exception.message` and
   addresses.
 - **Serving the frontend:** the page fallback, both kinds of 404, caching and
   security headers, checked against the built image.
+- **Speed:** group previews and tiles meet the
+  [target](#querying-property-data), on 10,000 synthetic parcels with outlines as
+  detailed as real ones.
 - **Browser:** one test does the whole success test against the demo profile.
 
 ## Acceptance criteria
