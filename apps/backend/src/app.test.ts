@@ -16,10 +16,11 @@ describe('the server', () => {
     expect(lines).toEqual([])
   })
 
-  it('answers tRPC', async () => {
+  it('answers tRPC, and shows nothing without a session', async () => {
     const { app } = testApp(database)
     const response = await app.request('/api/trpc/about')
-    expect(await response.json()).toMatchObject({ result: { data: { version: 'dev' } } })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toMatchObject({ error: { data: { code: 'UNAUTHORIZED' } } })
   })
 
   it('gives a 404 for an unknown API path', async () => {
@@ -43,7 +44,7 @@ describe('request logs', () => {
         'http.request.method': 'GET',
         'http.route': '/api/trpc/*',
         'url.path': '/api/trpc/about',
-        'http.response.status_code': 200,
+        'http.response.status_code': 401,
       },
     })
   })
@@ -67,7 +68,7 @@ describe('request logs', () => {
 
   it('leave out query strings, headers and bodies', async () => {
     const { app, lines } = testApp(database)
-    await app.request('/api/auth/callback?code=secret-code&state=secret-state', {
+    await app.request('/api/nothing?code=secret-code&state=secret-state', {
       method: 'POST',
       headers: { cookie: 'session=secret-cookie', authorization: 'Bearer secret-token' },
       body: 'secret-body',
