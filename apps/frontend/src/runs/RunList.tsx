@@ -3,6 +3,7 @@ import type { JobState } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useRouteContext } from '@tanstack/react-router'
+import { askAgain } from '../api.ts'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
 import { JobProgress } from '../components/JobProgress.tsx'
 import { table } from '../components/table.ts'
@@ -52,7 +53,7 @@ function Row({ run }: { run: Run }) {
   const { id: projectId, mine } = useProject().project
   const cancel = useMutation(
     trpc.runs.cancel.mutationOptions({
-      onSettled: () => queryClient.invalidateQueries(trpc.runs.list.queryFilter()),
+      onSettled: () => askAgain(queryClient, trpc.runs.list.queryFilter()),
     }),
   )
   const { id: runId, state, startedAt, finishedAt } = run

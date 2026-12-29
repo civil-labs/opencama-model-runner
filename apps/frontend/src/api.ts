@@ -1,6 +1,6 @@
 /** The backend's API, and the one cache of its answers. */
 import type { AppRouter } from '@model-runner/backend/api'
-import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryCache, QueryClient, type QueryFilters } from '@tanstack/react-query'
 import { createTRPCClient, httpBatchLink, TRPCClientError } from '@trpc/client'
 import { createTRPCOptionsProxy } from '@trpc/tanstack-react-query'
 import { goToSignIn } from './signIn.ts'
@@ -33,6 +33,16 @@ export function createApi(onSignedOut: () => unknown = goToSignIn) {
   return { queryClient, trpc: createTRPCOptionsProxy<AppRouter>({ client, queryClient }) }
 }
 export type Api = ReturnType<typeof createApi>
+
+/**
+ * Loads what's on the page again after a change. A query that's still loading for the
+ * first time is asked again too: its answer may be from before the change, and
+ * invalidating it alone would keep that answer.
+ */
+export async function askAgain(queryClient: QueryClient, filters: QueryFilters): Promise<void> {
+  await queryClient.cancelQueries(filters)
+  await queryClient.invalidateQueries(filters)
+}
 
 export async function signOut(): Promise<void> {
   const response = await fetch('/api/auth/logout', { method: 'POST' })
