@@ -19,6 +19,7 @@ import {
   OperationSchema,
   OperationsService,
   State,
+  ValuationsService,
   type ModelingDataset,
   type Operation,
 } from '@civil-labs/civil-os-api'
@@ -312,6 +313,15 @@ export async function createStandIn(options: StandInOptions): Promise<StandIn> {
         },
       })
       router.service(ModelingDatasetsService, modeling)
+      router.service(ValuationsService, {
+        async getValuations(_, context) {
+          await check(context)
+          const { valuationId: id } = get(first)
+          return id
+            ? { valuations: { [id]: { id, valuationTimestamp: get(first).legalAsOf! } } }
+            : {}
+        },
+      })
       router.service(OperationsService, {
         async getOperation({ id }, context) {
           await check(context)

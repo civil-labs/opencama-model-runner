@@ -8,10 +8,9 @@ import {
 import { TRPCError } from '@trpc/server'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { datasetSummary } from '../datasets/summary.ts'
 import { tables, type Database } from '../db/index.ts'
 import { changedStep, newSettings, problemWith } from '../projects/settings.ts'
-import { projectOwner, signedIn, t } from './procedures.ts'
+import { projectOwner, readyDataset, signedIn, t } from './procedures.ts'
 
 const { projects, datasets, users } = tables
 
@@ -167,12 +166,4 @@ async function update(
     })
   }
   return saved
-}
-
-async function readyDataset(db: Database, id: string) {
-  const [dataset] = await db.select().from(datasets).where(eq(datasets.id, id))
-  if (dataset?.status !== 'ready') {
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "This dataset isn't ready yet." })
-  }
-  return { legalAsOf: dataset.legalAsOf, summary: datasetSummary.parse(dataset.summary) }
 }

@@ -50,11 +50,11 @@ const status = {
 export const datasetsRouter = t.router({
   /** civil-os's datasets, newest first, and how far each has got here. */
   list: withCivilOs
-    .input(z.object({ after: z.string().optional() }).default({}))
+    .input(z.object({ cursor: z.string().nullish() }).default({}))
     .query(async ({ ctx, input }) => {
       const { datasets, pageInfo } = await ctx.civilOs.datasets.listModelingDatasets({
         first: PAGE,
-        ...(input.after && { after: input.after }),
+        ...(input.cursor && { after: input.cursor }),
       })
       const ids = datasets.map(({ id }) => id)
       const here = ids.length
@@ -76,6 +76,17 @@ export const datasetsRouter = t.router({
         next: pageInfo?.hasNextPage ? (pageInfo.endCursor ?? null) : null,
       }
     }),
+
+  /** The office's valuations, newest first. A dataset can carry the values of one. */
+  valuations: withCivilOs.query(async ({ ctx }) => {
+    const { valuations } = await ctx.civilOs.valuations.getValuations({})
+    return Object.values(valuations)
+      .map(({ id, valuationTimestamp: time }) => ({
+        id,
+        valuedAt: time ? timestampDate(time).toISOString() : null,
+      }))
+      .sort((a, b) => (a.valuedAt ?? '') < (b.valuedAt ?? '') ? 1 : -1)
+  }),
 
   /** Asks civil-os to make one. The page follows the operation. */
   request: withCivilOs

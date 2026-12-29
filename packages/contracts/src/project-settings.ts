@@ -30,12 +30,12 @@ export const condition = z.discriminatedUnion('op', [
   z.strictObject({
     field: z.string(),
     op: z.enum(['is_one_of', 'is_not_one_of']),
-    values: z.array(z.union([z.string(), z.boolean()])).min(1),
+    values: z.array(z.union([z.string(), z.boolean()])).min(1, 'Choose at least one value.'),
   }),
   z.strictObject({
     field: z.string(),
     op: z.enum(['at_least', 'at_most']),
-    value: z.number(),
+    value: z.number('Enter a number.'),
   }),
   z.strictObject({ field: z.string(), op: z.enum(['is_blank', 'is_not_blank']) }),
 ])
@@ -43,10 +43,10 @@ export type Condition = z.infer<typeof condition>
 
 export const modelGroup = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
-  name: z.string().min(1).max(80),
+  name: z.string().min(1, 'Give the group a name.').max(80),
   color: z.string().regex(/^#[0-9a-f]{6}$/),
   match: z.enum(['all', 'any']).default('all'),
-  conditions: z.array(condition).min(1),
+  conditions: z.array(condition).min(1, 'Add at least one rule.'),
   /** "Model this group": a group left out keeps its parcels, and they get no value. */
   modeled: z.boolean().default(true),
   linear_variables: z.array(z.string()).default([]),
