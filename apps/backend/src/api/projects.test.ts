@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { ModelGroup, ProjectSettings, Step } from '@model-runner/contracts'
 import type { TRPCError } from '@trpc/server'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { CivilOs } from '../civil-os/client.ts'
+import { tables } from '../db/index.ts'
 import { testApp } from '../test/app.ts'
 import { testDatabase, type TestDatabase } from '../test/database.ts'
 import { addDataset, addProject, addUser, exampleSettings, exampleSummary } from '../test/rows.ts'
@@ -73,6 +75,46 @@ describe('creating a project', () => {
     const confirm = other.confirm({ projectId, settingsVersion: 1, step: 'data' })
     expect((await refusal(confirm))[0]).toBe('FORBIDDEN')
     expect((await refusal(other.get({ id: randomUUID() })))[0]).toBe('NOT_FOUND')
+  })
+})
+
+describe('duplicating', () => {
+  it("gives anyone a project of their own, and leaves the original alone", async () => {
+    const { db } = database
+    const projectId = await addProject(db, owner, { accepted: ['data', 'groups', 'sales', 'variables'] })
+    const saleId = randomUUID()
+    const decision = { projectId, saleId, choice: 'keep' as const, note: 'I know this one' }
+    await db.insert(tables.saleDecisions).values(decision)
+    const everything = async () => [
+      await db.select().from(tables.projects).where(eq(tables.projects.id, projectId)),
+      await db.select().from(tables.saleDecisions).where(eq(tables.saleDecisions.projectId, projectId)),
+    ]
+    const before = await everything()
+
+    const colleague = as(await addUser(db))
+    const { id } = await colleague.duplicate({ from: projectId, name: ' Mine ' })
+    const { settings, dataset } = await as().get({ id: projectId })
+    const copy = await colleague.get({ id })
+    expect(copy).toMatchObject({ name: 'Mine', mine: true, settings, dataset, acceptedSteps: [] })
+    const copied = tables.saleDecisions
+    expect(await db.select().from(copied).where(eq(copied.projectId, id))).toMatchObject([
+      { ...decision, projectId: id },
+    ])
+
+    // From here on they're separate.
+    const changed = { ...settings, units: 'metric' as const }
+    await colleague.save({ projectId: id, settingsVersion: 1, settings: changed })
+    await db.delete(copied).where(eq(copied.projectId, id))
+    expect(await everything()).toEqual(before)
+    const refused = colleague.save({ projectId, settingsVersion: 1, settings: changed })
+    expect((await refusal(refused))[0]).toBe('FORBIDDEN')
+  })
+
+  it('needs a project and a name', async () => {
+    const missing = as().duplicate({ from: randomUUID(), name: 'Mine' })
+    expect((await refusal(missing))[0]).toBe('NOT_FOUND')
+    const from = await addProject(database.db, owner)
+    expect((await refusal(as().duplicate({ from, name: ' ' })))[0]).toBe('BAD_REQUEST')
   })
 })
 

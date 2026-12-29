@@ -79,7 +79,7 @@ describe('the Models step', () => {
     const { inputs } = openModels()
     const start = await button('Run models')
     await waitFor(() => expect(start.disabled).toBe(false))
-    fireEvent.change(screen.getByRole('textbox', { name: /Name/ }), { target: { value: ' Trial ' } })
+    fireEvent.change(screen.getByRole('textbox', { name: /Name \(optional\)/ }), { target: { value: ' Trial ' } })
     fireEvent.click(start)
     const bar = await screen.findByRole<HTMLProgressElement>('progressbar', { name: 'Trial' })
     expect(bar.value).toBe(0.4)

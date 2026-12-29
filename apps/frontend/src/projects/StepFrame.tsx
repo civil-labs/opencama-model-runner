@@ -40,7 +40,7 @@ export function StepFrame({ step, before, children }: Props) {
       {!project.mine && (
         <p>
           This is {project.owner ?? 'someone else'}&apos;s project, so you can look but not change
-          it.
+          it. Duplicate it to work on a copy of your own.
         </p>
       )}
       {before}

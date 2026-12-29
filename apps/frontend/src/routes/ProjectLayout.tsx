@@ -2,6 +2,7 @@
 import { steps } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
 import { Link, Outlet } from '@tanstack/react-router'
+import { Duplicate } from '../projects/Duplicate.tsx'
 import { ProjectContext, useProjectEditor } from '../projects/editor.ts'
 import { STEPS } from '../steps.ts'
 import { colors, sizes, spacing } from '../theme/tokens.stylex.ts'
@@ -53,6 +54,7 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
             </li>
           ))}
         </ol>
+        <Duplicate project={editor.project} isSaved={editor.isSaved} />
       </nav>
       <div {...stylex.props(styles.page)}>
         <ProjectContext value={editor}>

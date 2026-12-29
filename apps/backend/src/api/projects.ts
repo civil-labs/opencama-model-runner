@@ -15,7 +15,9 @@ import { changedStep, newSettings, problemWith } from '../projects/settings.ts'
 import { changeProject, decisionsOf, projectState } from '../projects/store.ts'
 import { change, readyDataset, signedIn, t } from './procedures.ts'
 
-const { projects, datasets, users } = tables
+const { projects, datasets, users, saleDecisions } = tables
+const projectName = z.string().trim().min(1, 'Give the project a name.').max(120)
+const ROWS_AT_ONCE = 1000
 
 const timeZone = z.string().refine((name) => {
   try {
@@ -75,7 +77,7 @@ export const projectsRouter = t.router({
   create: signedIn
     .input(
       z.object({
-        name: z.string().trim().min(1, 'Give the project a name.').max(120),
+        name: projectName,
         datasetId: z.uuid(),
         timeZone,
       }),
@@ -93,6 +95,48 @@ export const projectsRouter = t.router({
         .returning({ id: projects.id })
       return project!
     }),
+
+  /**
+   * Makes the caller a project of their own from anyone's: the settings and the sale
+   * decisions, and not the checks or runs. They confirm its steps themselves.
+   */
+  duplicate: signedIn
+    .input(z.object({ from: z.uuid(), name: projectName }))
+    .mutation(({ ctx, input: { from, name } }) =>
+      ctx.db.transaction(async (tx) => {
+        // Changes to its settings and decisions wait, so the copy has both as they were at one time.
+        const [original] = await tx
+          .select()
+          .from(projects)
+          .where(eq(projects.id, from))
+          .for('share')
+        if (!original) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: "This project doesn't exist." })
+        }
+        const [copy] = await tx
+          .insert(projects)
+          .values({
+            name,
+            ownerId: ctx.session.user.id,
+            datasetId: original.datasetId,
+            settings: original.settings,
+            duplicatedFromId: from,
+          })
+          .returning({ id: projects.id })
+        const decisions = await tx
+          .select()
+          .from(saleDecisions)
+          .where(eq(saleDecisions.projectId, from))
+        // Postgres takes at most 65,535 values in one statement.
+        for (let i = 0; i < decisions.length; i += ROWS_AT_ONCE) {
+          const rows = decisions.slice(i, i + ROWS_AT_ONCE)
+          await tx
+            .insert(saleDecisions)
+            .values(rows.map((decision) => ({ ...decision, projectId: copy!.id })))
+        }
+        return copy!
+      }),
+    ),
 
   /** Saves all of the settings. It clears the first step they change, and every later one. */
   save: change
