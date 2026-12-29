@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copied from civil-os scripts/promote-image_test.sh at 2f519e9 (docs/github-setup.md). Carry
-# fixes over from there; doc paths below are civil-os's.
+# fixes over from there; doc paths below are civil-os's. The SHA-256 cases are this
+# repository's own.
 # Table tests for promote-image.sh, against a fake imagetools. Run from
 # anywhere:
 #   sh scripts/promote-image_test.sh
@@ -91,6 +92,14 @@ expect '[ "$(cat "$work/out")" = "| $image | v1.2.3 | $digest |" ]'
 expect '[ "$(cat "$work/state/reg/$rel_ref")" = "$digest" ]'
 expect 'grep -q "^inspect $image:sha-0123456 " "$work/state/log"'
 
+# Git's SHA-256 format, which this repository uses.
+case="64-hex sha"
+reset
+echo "$digest" > "$work/state/reg/$src_ref"
+run 0 "$image" "${sha}89abcdef0123456789abcdef" v1.2.3
+expect '[ "$(creates)" = 1 ]'
+expect '[ "$(cat "$work/state/reg/$rel_ref")" = "$digest" ]'
+
 case="sha appears after two polls"
 reset
 echo "$digest" > "$work/state/reg/$src_ref"
@@ -145,7 +154,7 @@ FAKE_STATE=$work/state IMAGETOOLS="sh $work/imagetools-broken" PROMOTE_INTERVAL=
 expect '[ "$got" = 1 ]'
 expect '[ "$(creates)" = 0 ]'
 
-for bad in "$image $sha" "$image 0123456 v1.2.3" "$image $sha vfoo" "$image $sha v1.2" "$image $sha v1.2.3-rc.1" "$image $(echo "$sha" | tr a-f A-F) v1.2.3"; do
+for bad in "$image $sha" "$image 0123456 v1.2.3" "$image ${sha}89abcdef v1.2.3" "$image $sha vfoo" "$image $sha v1.2" "$image $sha v1.2.3-rc.1" "$image $(echo "$sha" | tr a-f A-F) v1.2.3"; do
   case="usage: $bad"
   reset
   # shellcheck disable=SC2086 # split the argument list on purpose
