@@ -19,7 +19,8 @@ from openavmkit.utilities.stats import ConfidenceStat, calc_prb, calc_ratio_stat
 from .openavmkit_inputs import CODES_FILE, ENSEMBLE, engine_name
 from .prepare import Prepared
 from .project import Decisions, ModelGroup, ProjectSettings
-from .stages import LOG
+from .sale_rules import Reason
+from .stages import LOG, RunFailed
 
 CONFIDENCE = 0.90
 # With fewer sales than this, a group's time index was often more than 10% off on synthetic
@@ -126,6 +127,7 @@ def collect_check(
     used_in = table.loc[table["status"] == "used", "model_group"].value_counts()
     counts = table.assign(model_group=table["model_group"].fillna(""))
     check: Json = {
+        "funnel": _funnel(table["status"]),
         "groups": {
             g.id: {
                 "parcels": int((group_of == g.id).sum()),
@@ -163,6 +165,17 @@ def collect_check(
     return check
 
 
+def _funnel(status: pd.Series) -> Json:
+    """All sales, how many each rule left out, in the order they're applied, and those used."""
+    counts = _counts(status)
+    rules = [*map(str, Reason), "no_group", "flagged", "other"]
+    return {
+        "sales": len(status),
+        "left_out": [{"reason": r, "sales": counts[r]} for r in rules if r in counts],
+        "used": counts.get("used", 0),
+    }
+
+
 def _counts(status: pd.Series) -> dict[str, int]:
     return {str(k): int(v) for k, v in status.value_counts().items()}
 
@@ -195,7 +208,34 @@ def _flags(folder: Path) -> pd.DataFrame:
         out[column] = out[column].eq(True)
     for column in ("sale_id", "check", "rules", "detail"):
         out[column] = out[column].astype("string")
+    out["reason"] = pd.Series(
+        [in_plain_words(f["check"], f["ratio_to_median"]) for f in out.to_dict("records")],
+        index=out.index,
+        dtype="string",
+    )
     return out
+
+
+def in_plain_words(check: str, ratio: float) -> str:
+    """Why openavmkit flagged a sale. The ratio is its price for its size, against similar sales."""
+    if check == "cluster" and np.isfinite(ratio) and ratio != 1:
+        how = "above" if ratio > 1 else "below"
+        return f"Its price for its size is {abs(ratio - 1):.0%} {how} that of similar sales."
+    return _CHECKS.get(check, "Its price or details look unusual.")
+
+
+_CHECKS = {
+    "cluster": "Its price or size doesn't fit with similar sales.",
+    "excluded": "You excluded it.",
+    "dupe_deed_date": "Another sale has the same deed and date.",
+    "dupe_date_price": "Another sale has the same date and price.",
+    "false_vacant": "It was sold as vacant land, but the building is older than the sale.",
+    "bulk_deed": "Its deed covers several parcels.",
+    "nominal_price": "Its price is only a token amount.",
+    "built_after_sale": "The building was built after the sale.",
+    "vacant_priced_improved": "It was sold as vacant land, at a price like one with a building.",
+    "same_surname": "The buyer and seller share a surname.",
+}
 
 
 def _time_index(folder: Path, settings: ProjectSettings) -> dict[str, list[Json]]:
@@ -279,7 +319,7 @@ def collect_run(
         checks[group.id] = _contribution_checks(parts_by_parcel)
 
     if not each:
-        raise ValueError("No model group could be valued.")
+        raise RunFailed("No model group could be valued. Each may have too few sales.")
     values = pd.concat(each, ignore_index=True)
     values.to_parquet(out / "model_predictions.parquet", index=False)
     chosen = values["model_group"].map({g.id: final_model(g) for g in settings.groups if g.engines})

@@ -1,13 +1,13 @@
-"""The long-running worker. It doesn't take jobs yet: it checks what it needs, then waits."""
+"""The long-running worker."""
 
+import asyncio
 import os
-import signal
-import threading
 
 import psycopg
 
 from .config import ConfigError, read_config, read_logging_config
 from .logs import Log, exception_attributes
+from .tasks import queue_app, run_worker, send_queue_logs_to
 
 
 def work() -> int:
@@ -25,11 +25,16 @@ def work() -> int:
         log("fatal", "Could not start", attributes)
         log.close()
         return 1
-    stopping = threading.Event()
-    for name in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(name, lambda *_: stopping.set())
+    send_queue_logs_to(log)
+    app = queue_app(config.database_url, config.volume_path, log)
     log("info", "Started", event="model_runner.started")
-    stopping.wait()
-    log("info", "Stopping", event="model_runner.stopping")
-    log.close()
+    try:
+        # Procrastinate handles SIGTERM and SIGINT.
+        asyncio.run(run_worker(app, config.database_url, config.volume_path, log))
+    except Exception as e:
+        log("fatal", "The worker stopped by itself", exception_attributes(e))
+        return 1
+    finally:
+        log("info", "Stopping", event="model_runner.stopping")
+        log.close()
     return 0

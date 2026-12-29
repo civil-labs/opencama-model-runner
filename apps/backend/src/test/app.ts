@@ -34,7 +34,8 @@ interface OtlpLine {
     scopeLogs: {
       logRecords: (Omit<LoggedRecord, 'body' | 'attributes'> & {
         body: OtlpValue
-        attributes: { key: string; value: OtlpValue }[]
+        // Python leaves out an empty list.
+        attributes?: { key: string; value: OtlpValue }[]
       })[]
     }[]
   }[]
@@ -50,7 +51,7 @@ export function parseLine(line: string): LoggedRecord {
   return {
     ...record,
     body: String(plain(record.body)),
-    attributes: Object.fromEntries(record.attributes.map(({ key, value }) => [key, plain(value)])),
+    attributes: Object.fromEntries((record.attributes ?? []).map(({ key, value }) => [key, plain(value)])),
   }
 }
 
@@ -62,6 +63,9 @@ export function testApp(
   const lines: string[] = []
   const config = readConfig({ ...testEnvironment, ...environment })
   const logger = createLogger(config, (line) => lines.push(line))
-  const services = { config, db: database.db, logger }
-  return { app: createApp(services, frontend), services, lines, records: () => lines.map(parseLine) }
+  const imported: string[] = []
+  const importDataset = (id: string) => Promise.resolve(void imported.push(id))
+  const services = { config, db: database.db, logger, importDataset }
+  const app = createApp(services, frontend)
+  return { app, services, imported, lines, records: () => lines.map(parseLine) }
 }

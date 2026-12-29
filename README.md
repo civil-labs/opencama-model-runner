@@ -19,6 +19,18 @@ docker compose up --build --wait
 
 It's at <http://localhost:4320>.
 
+### With a made-up county
+
+The `demo` profile adds an identity provider, and a stand-in for civil-os with one
+synthetic dataset. It needs no settings:
+
+```sh
+docker compose --env-file .env.demo --profile demo up --build --wait
+```
+
+Sign in as `alex@example.com` or `sam@example.com`, with the password
+`demo-password`. All of this is public and made up, so never use it anywhere else.
+
 ## Working on it
 
 [mise](https://mise.jdx.dev) installs the right Node, pnpm, Python and uv. The

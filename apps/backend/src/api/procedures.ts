@@ -1,0 +1,53 @@
+import { initTRPC, TRPCError } from '@trpc/server'
+import { eq } from 'drizzle-orm'
+import { z } from 'zod'
+import type { Services } from '../app.ts'
+import type { Session } from '../auth/sessions.ts'
+import type { CivilOs } from '../civil-os/client.ts'
+import { tables } from '../db/index.ts'
+
+export interface ApiContext extends Services {
+  session: Session | undefined
+  /** civil-os, as the signed-in user. */
+  civilOs: CivilOs
+}
+
+interface Meta {
+  /** Who may call it, if that's fewer people than everyone signed in. */
+  access?: 'owner'
+}
+
+export const t = initTRPC.context<ApiContext>().meta<Meta>().create({
+  // The default sends the stack trace to the browser outside production.
+  errorFormatter: ({ shape }) => ({ ...shape, data: { ...shape.data, stack: undefined } }),
+})
+
+/** For everything: there's nothing to see without signing in. */
+export const signedIn = t.procedure.use(({ ctx, next }) => {
+  if (!ctx.session) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Sign in first.' })
+  return next({ ctx: { ...ctx, session: ctx.session } })
+})
+
+/**
+ * For every change to a project: only its owner may make one. Everyone else can
+ * look, or duplicate it.
+ */
+export const projectOwner = signedIn
+  .meta({ access: 'owner' })
+  .input(z.object({ projectId: z.uuid() }))
+  .use(async ({ ctx, input, next }) => {
+    const [project] = await ctx.db
+      .select()
+      .from(tables.projects)
+      .where(eq(tables.projects.id, input.projectId))
+    if (!project) {
+      throw new TRPCError({ code: 'NOT_FOUND', message: "This project doesn't exist." })
+    }
+    if (project.ownerId !== ctx.session.user.id) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: "Only the project's owner can change it. You can duplicate it instead.",
+      })
+    }
+    return next({ ctx: { ...ctx, project } })
+  })

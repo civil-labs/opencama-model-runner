@@ -320,8 +320,10 @@ schema`):
   both `cancelled`.
 - `failLostJobs` marks jobs whose worker hasn't reported in for 60 seconds. The
   backend runs it when it reads an active job, or adds one.
-- Tests: a job added from TypeScript runs in a Python worker; an error partway saves
-  nothing; two requests at once add one job; cancelling a queued and a running job;
+- `run_models` needs the steps before it confirmed, and a sales check of the same
+  inputs. A hash of what a check depends on says whether they're the same. It leaves out
+  names, colors, variables and models.
+- Tests: an error partway saves nothing; two requests at once add one job; cancelling a queued and a running job;
   and a lost worker's job fails with no worker left.
 
 **3.2 Job kinds** (`feat: import, sales check and model jobs`):
@@ -329,6 +331,9 @@ schema`):
 - `import_dataset`, `check_sales` and `run_models`, as async Procrastinate tasks that
   start PR 1's child process, so the worker keeps reporting in while it runs.
 - Progress is saved at most once a second.
+- Importing runs in a child process too. A job works in `work/<job>` on the volume, not
+  in `/tmp`, which counts towards the container's memory. A dataset's downloaded files
+  are in `<folder>/files`, and its prepared ones in `<folder>/prepared`.
 - Files are written to a temporary folder, then renamed. The database rows follow in
   one transaction, which first checks that the job is still running, so a worker
   that was given up on can't save results.
@@ -341,7 +346,9 @@ schema`):
 one job at a time and a time limit on shutdown, checks for lost jobs every 30
 seconds, and joins its logs to the job's trace. Procrastinate's own logs go through
 2.4's logger. Tests: stopping the worker ends the child and marks its job failed;
-killing it does within 90 seconds; and no log holds more of a job than its ID.
+killing it does within 90 seconds; and no log holds more of a job than its ID. The
+test that queues a job in TypeScript for a real Python worker is here too, so CI's
+`check` job also installs Python and the worker's packages.
 
 **Checks:** the worker checks, and a job run through Compose.
 
@@ -372,6 +379,9 @@ project skips the owner check.
   one, and follow its operation.
 - Files stream to the volume with their size and SHA-256 checked, asking for new
   URLs when they expire, then `import_dataset` is queued.
+- Queueing is passed in as `importDataset`, because `addJob` is in PR 3 and the
+  two are reviewed side by side. Whichever merges second connects them in
+  `main.ts`. Until then a finished download is marked failed, with the reason.
 - Tests: each fault the stand-in can produce, and that no signed URL or token
   reaches a log or response.
 
