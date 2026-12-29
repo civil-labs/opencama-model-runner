@@ -159,6 +159,13 @@ describe('the Sales step', () => {
     expect(screen.queryByRole('img', { name: /Condos: prices/ })).toBeNull()
   })
 
+  it("says when a group's prices couldn't be adjusted, instead of that they may be off", async () => {
+    const last = { ...lastCheck, time_index: { condos: [] } }
+    openSales({}, { 'sales.check': () => ({ last, job: null }) })
+    expect(await screen.findByText(/couldn't work out a price index/)).toBeDefined()
+    expect(warning(299)).toBeNull()
+  })
+
   it('says when the last check is out of date, or failed', async () => {
     const job = { active: false, progress: null, startedAt: null }
     openSales(

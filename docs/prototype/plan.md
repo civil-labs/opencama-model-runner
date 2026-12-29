@@ -153,6 +153,9 @@ running it in PR 1.
    or sale in its group has one. A blank text is a value of its own, and a blank yes
    or no is a no. A building with no year built gets an age of 0. A number that's
    blank for the whole group is dropped without a word. LightGBM takes any blanks.
+25. **It makes no time index for a group with fewer than 5 sales in every period.**
+    Its schedule is NaN on every day, and it uses the group's prices as they are. The
+    check stores an empty index, and the Sales step says so.
 
 ## Reading the spec
 

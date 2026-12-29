@@ -8,8 +8,9 @@ from projects import project
 
 from model_runner_worker.pipeline import check_sales
 from model_runner_worker.prepare import Prepared
+from model_runner_worker.project import Decisions, ProjectSettings
 from model_runner_worker.results import ratio_study
-from model_runner_worker.stages import Progress
+from model_runner_worker.stages import Progress, RunFailed
 
 NONE = pd.Series(dtype="float64")
 
@@ -161,3 +162,47 @@ def test_keeping_a_flagged_sale_puts_it_back(
     assert after[sale] == "used"
     flags = pd.read_parquet(tmp_path / "out" / "flags.parquet").set_index("sale_id")
     assert bool(flags.loc[[sale], "kept"].all())
+
+
+def _only(prepared: Prepared, sales: list[str]) -> tuple[ProjectSettings, Decisions]:
+    """Leaves out every sale by its code, but for some that are kept."""
+    settings = project(prepared)
+    codes = [c["id"] for c in prepared.info["transfer_codes"]]
+    rules = settings.sales.model_copy(update={"valid_codes": [], "invalid_codes": codes})
+    return settings.model_copy(update={"sales": rules}), dict.fromkeys(sales, "keep")
+
+
+@pytest.mark.timeout(90)
+def test_a_group_with_too_few_sales_for_a_time_index_keeps_its_prices(
+    checked: Path, prepared_folder: Path, prepared: Prepared, tmp_path: Path
+) -> None:
+    sales = pd.read_parquet(checked / "out" / "sales.parquet")
+    used = sales[sales["status"] == "used"]
+    houses = used[used["model_group"] == "houses"]["sale_id"][:60]
+    shops = used[used["model_group"] == "shops"]["sale_id"][:3]
+    settings, decisions = _only(prepared, [*houses, *shops])
+    check = check_sales(
+        prepared_folder,
+        settings,
+        decisions,
+        tmp_path / "work",
+        tmp_path / "out",
+        lambda _: None,
+        lambda: False,
+    )
+    # The database refuses NaN.
+    json.dumps(check, allow_nan=False)
+    assert check["time_index"]["shops"] == []
+    assert check["time_index"]["houses"]
+    after = pd.read_parquet(tmp_path / "out" / "sales.parquet").set_index("sale_id")
+    prices = prepared.sales.drop_duplicates("sale_id").set_index("sale_id")["price"]
+    mine = after[(after["model_group"] == "shops") & (after["status"] == "used")]
+    assert len(mine) > 0
+    assert (mine["price_time_adjusted"] == prices.reindex(mine.index)).all()
+
+
+def test_no_sales_at_all_says_so(prepared_folder: Path, prepared: Prepared, tmp_path: Path) -> None:
+    settings, decisions = _only(prepared, [])
+    folders = (tmp_path / "work", tmp_path / "out")
+    with pytest.raises(RunFailed, match="No sales count"):
+        check_sales(prepared_folder, settings, decisions, *folders, lambda _: None, lambda: False)

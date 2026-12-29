@@ -55,7 +55,9 @@ interface GroupProps {
 }
 
 function Group({ group, used, months, onChange }: GroupProps) {
-  const few = group.time_adjustment && used !== undefined && used < FEW_SALES_FOR_TIME_INDEX
+  // The last check tried, and no period had enough sales.
+  const none = group.time_adjustment && months?.length === 0
+  const few = !none && group.time_adjustment && used !== undefined && used < FEW_SALES_FOR_TIME_INDEX
   return (
     <li>
       <label>
@@ -66,6 +68,12 @@ function Group({ group, used, months, onChange }: GroupProps) {
         />{' '}
         {group.name}
       </label>
+      {none && (
+        <p {...stylex.props(styles.text)}>
+          ⚠ The last check couldn&apos;t work out a price index, because this group doesn&apos;t have
+          5 sales in any month, quarter or year. Its prices were used as they are.
+        </p>
+      )}
       {few && (
         <p {...stylex.props(styles.text)}>
           ⚠ This group has only {count(used)} {used === 1 ? 'sale' : 'sales'}, so its price index may

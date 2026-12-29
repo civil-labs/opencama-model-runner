@@ -6,12 +6,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
+
 from .openavmkit_inputs import write_inputs
 from .prepare import Prepared
 from .project import Decisions, ProjectSettings
 from .results import collect_check, collect_run
 from .sale_rules import left_out, used_sales
-from .stages import IMPORT, Progress, run_stages
+from .stages import IMPORT, Progress, RunFailed, run_stages
 
 OnProgress = Callable[[Progress], None]
 Cancelled = Callable[[], bool]
@@ -39,7 +41,7 @@ def check_sales(
     """Time-adjust and scrutinize the sales. `work` is scratch space, for the caller to delete."""
     prepared = Prepared.load(prepared_folder)
     reasons = left_out(prepared, settings, decisions)
-    write_inputs(work, prepared, settings, used_sales(prepared, reasons), decisions)
+    write_inputs(work, prepared, settings, _some_sales(prepared, reasons), decisions)
     run_stages(work, ["assemble", "clean"], on_progress, cancelled)
     return collect_check(work, prepared, settings, reasons, out)
 
@@ -56,7 +58,15 @@ def run_models(
     """Value every parcel in the modeled groups, from the settings alone."""
     prepared = Prepared.load(prepared_folder)
     reasons = left_out(prepared, settings, decisions)
-    write_inputs(work, prepared, settings, used_sales(prepared, reasons), decisions)
+    write_inputs(work, prepared, settings, _some_sales(prepared, reasons), decisions)
     run_stages(work, ["assemble", "clean", "model"], on_progress, cancelled)
     on_progress(Progress("collect", "collect", "Saving results", None))
     return collect_run(work, prepared, settings, decisions, out)
+
+
+def _some_sales(prepared: Prepared, reasons: pd.Series) -> pd.DataFrame:
+    used = used_sales(prepared, reasons)
+    if used.empty:
+        # openavmkit stops too, but blames the model groups.
+        raise RunFailed("No sales count. Look at the sale codes and the dates to use sales from.")
+    return used

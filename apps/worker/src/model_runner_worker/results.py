@@ -161,7 +161,7 @@ def collect_check(
     out.mkdir(parents=True, exist_ok=True)
     table.to_parquet(out / "sales.parquet", index=False)
     flags.to_parquet(out / "flags.parquet", index=False)
-    (out / "check.json").write_text(json.dumps(check, indent=2))
+    (out / "check.json").write_text(json.dumps(check, indent=2, allow_nan=False))
     return check
 
 
@@ -239,7 +239,11 @@ _CHECKS = {
 
 
 def _time_index(folder: Path, settings: ProjectSettings) -> dict[str, list[Json]]:
-    """By group and month, what a price is multiplied by to bring it to the valuation date."""
+    """By group and month, what a price is multiplied by to bring it to the valuation date.
+
+    A group's list is empty if openavmkit couldn't make an index, because no month, quarter or
+    year has the 5 sales that it needs. It then uses the group's prices as they are.
+    """
     out: dict[str, list[Json]] = {}
     for g in settings.groups:
         path = folder / "out" / "time_adjustment" / g.id / "time_adjustment_schedule.csv"
@@ -248,7 +252,9 @@ def _time_index(folder: Path, settings: ProjectSettings) -> dict[str, list[Json]
         days = pd.read_csv(path, parse_dates=["period"])
         monthly = days.groupby(days["period"].dt.strftime("%Y-%m"))["correction_factor"].mean()
         out[g.id] = [
-            {"month": str(month), "factor": float(factor)} for month, factor in monthly.items()
+            {"month": str(month), "factor": float(factor)}
+            for month, factor in monthly.items()
+            if np.isfinite(factor)
         ]
     return out
 
@@ -344,7 +350,7 @@ def collect_run(
         "contribution_checks": checks,
         "valued_parcels": len(final),
     }
-    (out / "run.json").write_text(json.dumps(run, indent=2))
+    (out / "run.json").write_text(json.dumps(run, indent=2, allow_nan=False))
     return run
 
 
