@@ -120,3 +120,10 @@ export const runnableSettings = runnable.superRefine(consistent)
 export function settingsJsonSchema(): object {
   return z.toJSONSchema(runnable, { io: 'input', target: 'draft-2020-12' })
 }
+
+/** Five years before the valuation date, which is how far back sales are used by default. */
+export function defaultWindowStart(valuationDate: string): string {
+  const start = new Date(valuationDate)
+  start.setUTCFullYear(start.getUTCFullYear() - 5)
+  return start.toISOString().slice(0, 10)
+}
