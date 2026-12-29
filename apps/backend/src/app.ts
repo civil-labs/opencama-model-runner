@@ -13,11 +13,13 @@ import type { Database } from './db/index.ts'
 import { FRONTEND, securityHeaders, serveFrontend } from './frontend.ts'
 import { exceptionAttributes, type Logger } from './logging/logger.ts'
 import { HEALTH_PATH, logRequests } from './logging/requests.ts'
+import type { Properties } from './properties/index.ts'
 
 export interface Services {
   config: Config
   db: Database
   logger: Logger
+  properties: Properties
   /** Queues the import of a dataset whose files have arrived. */
   importDataset: (datasetId: string, userId: string) => Promise<void>
 }

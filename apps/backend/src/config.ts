@@ -22,6 +22,8 @@ const config = logging.extend({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   // Shared with the workers.
   VOLUME_PATH: setting,
+  // Where DuckDB's extensions are. The image sets it.
+  DUCKDB_EXTENSIONS: setting.optional(),
   // Encrypts tokens in the database: 32 random bytes in base64.
   SESSION_KEY: z
     .base64()

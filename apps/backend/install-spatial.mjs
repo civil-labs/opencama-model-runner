@@ -1,6 +1,12 @@
-/** Downloads DuckDB's spatial extension while the image is built, so the app never has to. */
+/**
+ * Downloads DuckDB's spatial extension, so the app never has to: into the image while
+ * it's built, or into DuckDB's own folder for development and tests.
+ *
+ *   node install-spatial.mjs [folder]
+ */
 import { DuckDBInstance } from '@duckdb/node-api'
 
-const db = await DuckDBInstance.create(':memory:', { extension_directory: process.argv[2] })
+const [, , folder] = process.argv
+const db = await DuckDBInstance.create(':memory:', folder ? { extension_directory: folder } : {})
 const connection = await db.connect()
 await connection.run('install spatial')

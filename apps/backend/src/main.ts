@@ -5,6 +5,7 @@ import { failInterrupted } from './datasets/index.ts'
 import { openDatabase } from './db/index.ts'
 import { addJob } from './jobs/index.ts'
 import { createLogger, exceptionAttributes } from './logging/logger.ts'
+import { Properties } from './properties/index.ts'
 
 const logger = createLogger(readLoggingConfig(process.env))
 
@@ -18,11 +19,16 @@ async function start(): Promise<void> {
   await db.$client.query('select 1')
 
   await failInterrupted({ db })
+  const properties = new Properties({
+    volume: config.VOLUME_PATH,
+    extensions: config.DUCKDB_EXTENSIONS,
+  })
+  await properties.open()
 
   const importDataset = async (datasetId: string, userId: string) => {
     await addJob({ db, logger }, { kind: 'import_dataset', datasetId, userId })
   }
-  const app = createApp({ config, db, logger, importDataset })
+  const app = createApp({ config, db, logger, properties, importDataset })
   const server = serve({ fetch: app.fetch, port: config.PORT })
   logger.log('info', 'Started', { 'server.port': config.PORT }, 'model_runner.started')
 
