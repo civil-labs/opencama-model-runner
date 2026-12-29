@@ -9,8 +9,9 @@ import { TRPCError } from '@trpc/server'
 import { desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { tables } from '../db/index.ts'
+import { lastSalesCheck, salesCheckInputs } from '../jobs/index.ts'
 import { changedStep, newSettings, problemWith } from '../projects/settings.ts'
-import { changeProject, projectState } from '../projects/store.ts'
+import { changeProject, decisionsOf, projectState } from '../projects/store.ts'
 import { change, readyDataset, signedIn, t } from './procedures.ts'
 
 const { projects, datasets, users } = tables
@@ -112,7 +113,9 @@ export const projectsRouter = t.router({
   confirm: change
     .input(z.object({ step: z.enum(confirmable) }))
     .mutation(async ({ ctx: { db, project }, input: { step, settingsVersion } }) => {
-      const problem = notReady(step, project.settings, project.acceptedSteps)
+      const last = await lastSalesCheck(db, project.id)
+      const inputs = salesCheckInputs(project.settings, await decisionsOf(db, project.id))
+      const problem = notReady(step, project, last?.inputsHash === inputs)
       if (problem) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: problem })
       const accepted = new Set([...project.acceptedSteps, step])
       return changeProject(db, project.id, settingsVersion, {
@@ -122,11 +125,16 @@ export const projectsRouter = t.router({
 })
 
 /** Why a step can't be confirmed yet. */
-function notReady(step: Step, settings: ProjectSettings, accepted: Step[]): string | null {
+function notReady(
+  step: Step,
+  { settings, acceptedSteps: accepted }: { settings: ProjectSettings; acceptedSteps: Step[] },
+  checkIsCurrent: boolean,
+): string | null {
   if (step === 'data') return null
   if (!accepted.includes('data')) return 'Confirm the Data step first.'
   if (step === 'sales') {
-    return accepted.includes('groups') ? null : 'Confirm the Model groups step first.'
+    if (!accepted.includes('groups')) return 'Confirm the Model groups step first.'
+    return checkIsCurrent ? null : 'Check sales first. The last check is missing or out of date.'
   }
   if (!settings.groups.some((group) => group.modeled)) {
     return 'Add at least one group, and choose to model it.'

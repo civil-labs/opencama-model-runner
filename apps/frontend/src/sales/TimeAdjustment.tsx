@@ -1,6 +1,7 @@
 /** Whether each group's older prices are brought to the valuation date. */
 import { FEW_SALES_FOR_TIME_INDEX, type ModelGroup } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
+import { IndexChart, type IndexMonth } from '../charts/IndexChart.tsx'
 import { count } from '../format.ts'
 import { useProject } from '../projects/editor.ts'
 import type { SaleCounts } from './useSaleCounts.ts'
@@ -12,9 +13,11 @@ const styles = stylex.create({
 
 interface Props {
   counts: SaleCounts | undefined
+  /** From the last check, by group. */
+  index: Record<string, IndexMonth[]> | undefined
 }
 
-export function TimeAdjustment({ counts }: Props) {
+export function TimeAdjustment({ counts, index }: Props) {
   const { settings, edit } = useProject()
   const change = (id: string, time_adjustment: boolean) =>
     edit((s) => ({
@@ -35,6 +38,7 @@ export function TimeAdjustment({ counts }: Props) {
             key={group.id}
             group={group}
             used={counts && (counts.groups.find(({ id }) => id === group.id)?.counts.used ?? 0)}
+            months={index?.[group.id]}
             onChange={(on) => change(group.id, on)}
           />
         ))}
@@ -46,10 +50,11 @@ export function TimeAdjustment({ counts }: Props) {
 interface GroupProps {
   group: ModelGroup
   used: number | undefined
+  months: IndexMonth[] | undefined
   onChange: (on: boolean) => void
 }
 
-function Group({ group, used, onChange }: GroupProps) {
+function Group({ group, used, months, onChange }: GroupProps) {
   const few = group.time_adjustment && used !== undefined && used < FEW_SALES_FOR_TIME_INDEX
   return (
     <li>
@@ -69,6 +74,7 @@ function Group({ group, used, onChange }: GroupProps) {
           reflect how prices have changed since.
         </p>
       )}
+      {group.time_adjustment && months && <IndexChart group={group.name} months={months} />}
     </li>
   )
 }

@@ -13,8 +13,11 @@ export const saleReasons = [
 ] as const
 export type SaleReason = (typeof saleReasons)[number]
 
-/** The rest are for sales that no rule left out: openavmkit flagged it, or no group has its parcel. */
-export const saleStatuses = [...saleReasons, 'flagged', 'no_group', 'used'] as const
+/**
+ * The rest are for sales that no rule left out: openavmkit flagged it, no group has its
+ * parcel, or openavmkit dropped it without saying why, which isn't expected.
+ */
+export const saleStatuses = [...saleReasons, 'flagged', 'no_group', 'other', 'used'] as const
 export type SaleStatus = (typeof saleStatuses)[number]
 
 /**

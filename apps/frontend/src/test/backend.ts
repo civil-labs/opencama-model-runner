@@ -66,10 +66,15 @@ export function withProject(
       project = { ...project, acceptedSteps: [...project.acceptedSteps, step], settingsVersion: settingsVersion + 1 }
       return saved()
     },
+    'properties.map': () => ({ bounds: null, parcelIds: [] }),
     'properties.completeness': () => [
       { name: 'land_use', parcels: { has: 1995, of: 1995 }, sales: { has: 999, of: 1000 } },
       { name: 'bldg_type', parcels: { has: 1, of: 1500 }, sales: { has: 0, of: 0 } },
     ],
+    'sales.check': () => ({ last: null, job: null }),
+    'sales.counts': () => ({ groups: [], noGroup: {} }),
+    'sales.list': () => ({ sales: [], next: null }),
+    'sales.map': () => ({ used: [], flagged: [], leftOut: [] }),
     ...others,
   })
 }

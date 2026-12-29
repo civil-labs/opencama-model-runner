@@ -12,5 +12,15 @@ export const table = stylex.create({
     borderBottomStyle: 'solid',
     borderBottomColor: colors.border,
   },
+  /** Around a table that can be wider than the page. */
+  scroll: { overflowX: 'auto', fontSize: '0.875rem' },
+  /** For its first column, which stays in view. */
+  pinned: {
+    position: 'sticky',
+    insetInlineStart: 0,
+    minWidth: '7rem',
+    paddingInlineStart: 0,
+    backgroundColor: 'white',
+  },
   number: { textAlign: 'end', fontVariantNumeric: 'tabular-nums' },
 })

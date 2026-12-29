@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { withProject } from '../test/backend.ts'
 import { open } from '../test/open.tsx'
 import { exampleProject, PROJECT } from '../test/project.ts'
+import { ticksFor } from '../charts/IndexChart.tsx'
+import type { SalesCheck } from '../sales/useSalesCheck.ts'
 import { newGroup } from './GroupsStep.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -75,7 +77,11 @@ describe('the Sales step', () => {
     await isSaved()
     expect(last().sales.window_start).toBe('2023-01-01')
     await waitFor(() =>
-      expect(inputs('sales.counts')).toContainEqual({ projectId: PROJECT, settingsVersion: 2 }),
+      expect(inputs('sales.counts')).toContainEqual({
+        projectId: PROJECT,
+        settingsVersion: 2,
+        checkId: null,
+      }),
     )
   })
 
@@ -102,4 +108,153 @@ describe('the Sales step', () => {
     await isSaved()
     expect(last().groups.map((g) => g.time_adjustment)).toEqual([true, false])
   })
+
+  const lastCheck: NonNullable<SalesCheck['last']> = {
+    id: '0b6b7b1e-0000-4000-8000-00000000cccc',
+    startedAt: '2026-02-01T15:00:00.000Z',
+    isCurrent: true,
+    groups: {},
+    time_index: {
+      houses: [
+        { month: '2021-01', factor: 1.25 },
+        { month: '2025-12', factor: 1 },
+      ],
+    },
+    evaluate: null,
+  }
+
+  it('starts a check, follows it, and shows what changed when it ends', async () => {
+    let polls = 0
+    let job: SalesCheck['job'] = null
+    let last: SalesCheck['last'] = null
+    const { inputs } = openSales(
+      {},
+      {
+        'sales.startCheck': () => {
+          job = { state: 'queued', active: true, progress: null, error: null, startedAt: null }
+        },
+        'sales.check': () => {
+          if (job?.active && (polls += 1) > 1) {
+            job = { ...job, state: 'succeeded', active: false }
+            last = lastCheck
+          }
+          return { last, job }
+        },
+      },
+    )
+    expect(await screen.findByText("Sales haven't been checked yet.")).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Check sales' }))
+    expect(await screen.findByText('Waiting for its turn')).toBeDefined()
+    expect(await screen.findByText(/^Up to date/, {}, { timeout: 3000 })).toBeDefined()
+    expect(inputs('sales.startCheck')).toEqual([{ projectId: PROJECT }])
+    await waitFor(() =>
+      expect(inputs('sales.counts')).toContainEqual({
+        projectId: PROJECT,
+        settingsVersion: 1,
+        checkId: lastCheck.id,
+      }),
+    )
+    // A price then was worth 80% of one at the valuation date.
+    expect(screen.getByRole('img', { name: /Houses: prices were 80% .* in Jan 2021/ })).toBeDefined()
+    expect(screen.queryByRole('img', { name: /Condos: prices/ })).toBeNull()
+  })
+
+  it('says when the last check is out of date, or failed', async () => {
+    const job = { active: false, progress: null, startedAt: null }
+    openSales(
+      {},
+      {
+        'sales.check': () => ({
+          last: { ...lastCheck, isCurrent: false },
+          job: { ...job, state: 'failed', error: 'It ran out of memory.' },
+        }),
+      },
+    )
+    expect(await screen.findByText(/Out of date/)).toBeDefined()
+    expect(screen.getByRole('alert').textContent).toContain('It ran out of memory.')
+  })
+
+  const sale = {
+    id: '0b6b7b1e-0000-4000-8000-00000000aaaa',
+    parcelId: 'p1',
+    address: '1 Main St',
+    soldOn: '2024-05-01',
+    price: 250_000,
+    adjustedPrice: null,
+    parcels: 1,
+    codes: ['q'],
+    flags: ['Its price only looks odd.'],
+    status: 'flagged',
+    group: 'houses',
+    decision: null,
+  }
+
+  it('keeps and excludes sales with a note, except where keeping does nothing', async () => {
+    let decision: unknown = null
+    const { inputs } = openSales(
+      {},
+      {
+        'sales.list': () => ({
+          sales: [
+            { ...sale, decision },
+            { ...sale, id: '0b6b7b1e-0000-4000-8000-00000000bbbb', status: 'partial', flags: [] },
+          ],
+          next: null,
+        }),
+        'sales.decide': (input: { decision: unknown; settingsVersion: number }) => {
+          decision = input.decision
+          const { settings } = exampleProject
+          return {
+            settings: { ...settings, groups },
+            settingsVersion: input.settingsVersion + 1,
+            acceptedSteps: [],
+          }
+        },
+      },
+    )
+    const table = within(await screen.findByRole('region', { name: 'Sales' }))
+    expect(await table.findByText('Its price only looks odd.')).toBeDefined()
+    const button = (name: string, row = 0) =>
+      table.getAllByRole<HTMLButtonElement>('button', { name })[row]!
+    expect(button('Keep', 1).disabled).toBe(true)
+    expect(button('Exclude', 1).disabled).toBe(false)
+    fireEvent.click(button('Keep'))
+    const note = (await table.findAllByLabelText('Note'))[0]!
+    expect(button('Keep').getAttribute('aria-pressed')).toBe('true')
+    await isSaved()
+    fireEvent.change(note, { target: { value: ' Sold twice ' } })
+    fireEvent.blur(note)
+    await waitFor(() => expect(inputs('sales.decide')).toHaveLength(2))
+    expect(inputs('sales.decide')).toMatchObject([
+      { saleId: sale.id, settingsVersion: 1, decision: { choice: 'keep', note: null } },
+      { saleId: sale.id, settingsVersion: 2, decision: { choice: 'keep', note: 'Sold twice' } },
+    ])
+  })
+
+  it('lets anyone filter the sales, but only the owner decide', async () => {
+    const api = withProject(
+      { mine: false, settings: { ...exampleProject.settings, groups } },
+      { 'sales.list': () => ({ sales: [sale], next: null }) },
+    )
+    open(`/projects/${PROJECT}/sales`)
+    await screen.findByText('Its price only looks odd.')
+    expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull()
+    const filter = screen.getByRole<HTMLSelectElement>('combobox', { name: /Outcome/ })
+    fireEvent.change(filter, { target: { value: 'flagged' } })
+    fireEvent.change(screen.getByRole('combobox', { name: /Group/ }), { target: { value: 'none' } })
+    await waitFor(() =>
+      expect(api.inputs('sales.list')).toContainEqual(
+        expect.objectContaining({ status: 'flagged', group: null }),
+      ),
+    )
+  })
+})
+
+it.each([
+  [[1, 0.8], [0.8, 0.9, 1]],
+  [[1], [1, 1.05]],
+  [[0.52, 1.02], [0.5, 0.75, 1, 1.25]],
+])('marks round levels around %s', (values, ticks) => {
+  const found = ticksFor(values)
+  expect(found.map((tick) => Number(tick.toFixed(2)))).toEqual(ticks)
 })

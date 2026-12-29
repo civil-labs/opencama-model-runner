@@ -31,6 +31,8 @@ interface Props {
   group: ModelGroup
   /** From the last preview, if this group was in it. */
   counts: Counts | undefined
+  /** How many parcels openavmkit itself put here, if it did so with these rules. */
+  checkedParcels?: number | undefined
   onChange: (changes: Partial<ModelGroup>) => void
   onRemove: () => void
   /** Missing for the first one, and for the last. */
@@ -38,7 +40,8 @@ interface Props {
   onDown?: (() => void) | undefined
 }
 
-export function GroupCard({ group, counts, onChange, onRemove, onUp, onDown }: Props) {
+export function GroupCard(props: Props) {
+  const { group, counts, checkedParcels, onChange, onRemove, onUp, onDown } = props
   const { fields } = useProject().project.dataset.summary
   const { conditions } = group
   const change = (index: number, ...by: ModelGroup['conditions']) =>
@@ -72,6 +75,12 @@ export function GroupCard({ group, counts, onChange, onRemove, onUp, onDown }: P
       </div>
       {counts && <CountsLine counts={counts} />}
       {warning && <p {...stylex.props(styles.text)}>⚠ {warning}</p>}
+      {counts && checkedParcels !== undefined && checkedParcels !== counts.parcels && (
+        <p {...stylex.props(styles.text)}>
+          ⚠ The last sales check put {count(checkedParcels)} parcels here, which is what models
+          use. Please report this as a bug.
+        </p>
+      )}
       {conditions.length > 1 && (
         <label>
           A parcel has to match{' '}

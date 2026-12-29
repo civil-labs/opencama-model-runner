@@ -142,8 +142,8 @@ it.concurrent.each(['imperial', 'metric'] as const)(
       expect(theirs.few_sales).toBe(FEW_SALES_FOR_TIME_INDEX)
       const leftOut: Tagged['left_out'] = {}
       for (const { status, sales } of byStatus) {
-        if (status === 'used' || status === 'no_group' || status === 'flagged') continue
-        leftOut[status] = (leftOut[status] ?? 0) + sales
+        const reason = saleReasons.find((name) => name === status)
+        if (reason) leftOut[reason] = (leftOut[reason] ?? 0) + sales
       }
       expect(leftOut).toEqual(theirs.left_out)
       const used = units === 'imperial' ? saleReasons : saleReasons.filter((r) => r !== 'code')

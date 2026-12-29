@@ -1,5 +1,5 @@
 import type { ModelGroup, ProjectSettings } from '@model-runner/contracts'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newCondition, withOp } from '../groups/conditions.ts'
 import { shownValue } from '../groups/labels.ts'
@@ -105,6 +105,28 @@ describe('the Model groups step', () => {
     expect(box('Few').checked).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(inputs('projects.save')).toEqual([])
+  })
+
+  it('says so when the last check counted other parcels', async () => {
+    const check = (isCurrent: boolean) => ({
+      'sales.check': () => ({
+        last: {
+          id: PROJECT,
+          startedAt: '2026-01-01T00:00:00Z',
+          isCurrent,
+          groups: { few: { parcels: 21, changed_since_sale: 0 }, same: { parcels: 20, changed_since_sale: 0 } },
+          time_index: {},
+          evaluate: null,
+        },
+        job: null,
+      }),
+    })
+    openGroups([group('Few'), group('Same')], {}, check(true))
+    expect(await screen.findAllByText(/last sales check put 21 parcels here/)).toHaveLength(1)
+    cleanup()
+    openGroups([group('Few')], {}, check(false))
+    await screen.findByText(/fewer than 15/)
+    expect(screen.queryByText(/last sales check/)).toBeNull()
   })
 
   it('changes the order, and removes groups', async () => {

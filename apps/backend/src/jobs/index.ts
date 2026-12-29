@@ -234,6 +234,20 @@ async function find(db: Database, id: string): Promise<Job | undefined> {
   return { ...job, progress: stage === null ? null : { stage, message: message ?? '', fraction } }
 }
 
+/** The last one of a kind that was added for a project, as it is now. */
+export async function lastJob(
+  services: Services,
+  { kind, projectId }: { kind: JobKind; projectId: string },
+): Promise<Job | undefined> {
+  const [last] = await services.db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.kind, kind), eq(jobs.projectId, projectId)))
+    .orderBy(desc(jobs.createdAt))
+    .limit(1)
+  return last && getJob(services, last.id)
+}
+
 export const isFinished = (state: JobState): boolean =>
   jobStates.indexOf(state) >= jobStates.indexOf('succeeded')
 

@@ -15,26 +15,12 @@ import { newCondition } from '../groups/conditions.ts'
 import { GroupsMap } from '../groups/GroupsMap.tsx'
 import { usePreview } from '../groups/usePreview.ts'
 import { useProject, type DatasetField } from '../projects/editor.ts'
+import { SplitPage } from '../projects/SplitPage.tsx'
 import { StepFrame } from '../projects/StepFrame.tsx'
-import { colors, spacing } from '../theme/tokens.stylex.ts'
+import { useSalesCheck } from '../sales/useSalesCheck.ts'
+import { spacing } from '../theme/tokens.stylex.ts'
 
 const styles = stylex.create({
-  page: {
-    display: 'grid',
-    gridTemplateColumns: 'minmax(22rem, 2fr) 3fr',
-    gap: spacing.medium,
-    height: '100%',
-  },
-  step: { minWidth: 0, minHeight: 0, overflowY: 'auto', paddingInlineEnd: spacing.small },
-  map: {
-    display: 'flex',
-    flexDirection: 'column',
-    minWidth: 0,
-    minHeight: 0,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: colors.border,
-  },
   list: { margin: 0, padding: 0, listStyle: 'none' },
   buttons: { display: 'flex', flexWrap: 'wrap', gap: spacing.small },
 })
@@ -49,6 +35,10 @@ export function GroupsStep() {
   // Groups added here, until someone uses their box: modeled once they have enough sales.
   const [undecided, setUndecided] = useState<ReadonlySet<string>>(new Set())
   const current = preview && !isPlaceholderData && isSaved ? preview : undefined
+  const check = useSalesCheck()
+  const last = check.isPlaceholderData ? null : check.data?.last
+  // What openavmkit itself made of the same rules.
+  const checked = current && last?.isCurrent ? last.groups : undefined
   useEffect(() => {
     if (!current) return
     const enough = new Map(
@@ -74,55 +64,51 @@ export function GroupsStep() {
     setGroups((all) => all.toSpliced(index, 1).toSpliced(index + by, 0, all[index]!))
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.step)}>
-        <StepFrame step="groups">
-          <p>A parcel goes in the first group that it matches, so the order matters.</p>
-          <ol aria-label="Groups" {...stylex.props(styles.list)}>
-            {groups.map((group, index) => (
-              <GroupCard
-                key={group.id}
-                group={group}
-                counts={preview?.groups.find(({ id }) => id === group.id)}
-                onChange={(changes) => change(group.id, changes)}
-                onRemove={() => setGroups((all) => all.filter(({ id }) => id !== group.id))}
-                onUp={index > 0 ? () => move(index, -1) : undefined}
-                onDown={index < groups.length - 1 ? () => move(index, 1) : undefined}
-              />
-            ))}
-          </ol>
-          <div {...stylex.props(styles.buttons)}>
-            <button type="button" onClick={add}>
-              Add group
-            </button>
-            <Suggest
-              replaces={groups.length > 0}
-              onSuggested={(suggested) => {
-                setUndecided(new Set())
-                setGroups(() => suggested)
-              }}
+    <SplitPage beside={<GroupsMap preview={preview} />}>
+      <StepFrame step="groups">
+        <p>A parcel goes in the first group that it matches, so the order matters.</p>
+        <ol aria-label="Groups" {...stylex.props(styles.list)}>
+          {groups.map((group, index) => (
+            <GroupCard
+              key={group.id}
+              group={group}
+              checkedParcels={checked?.[group.id]?.parcels}
+              counts={preview?.groups.find(({ id }) => id === group.id)}
+              onChange={(changes) => change(group.id, changes)}
+              onRemove={() => setGroups((all) => all.filter(({ id }) => id !== group.id))}
+              onUp={index > 0 ? () => move(index, -1) : undefined}
+              onDown={index < groups.length - 1 ? () => move(index, 1) : undefined}
             />
-          </div>
-          {error && <ErrorAlert error={error} />}
-          {preview && (
-            <>
-              <h2>In no group</h2>
-              <p>These parcels get no value.</p>
-              <CountsLine counts={preview.unassigned} />
-              {preview.notValued > 0 && (
-                <p>
-                  Parcels with a building of no recorded size, which get no value whatever their
-                  group: {count(preview.notValued)}
-                </p>
-              )}
-            </>
-          )}
-        </StepFrame>
-      </div>
-      <div {...stylex.props(styles.map)}>
-        <GroupsMap preview={preview} />
-      </div>
-    </div>
+          ))}
+        </ol>
+        <div {...stylex.props(styles.buttons)}>
+          <button type="button" onClick={add}>
+            Add group
+          </button>
+          <Suggest
+            replaces={groups.length > 0}
+            onSuggested={(suggested) => {
+              setUndecided(new Set())
+              setGroups(() => suggested)
+            }}
+          />
+        </div>
+        {error && <ErrorAlert error={error} />}
+        {preview && (
+          <>
+            <h2>In no group</h2>
+            <p>These parcels get no value.</p>
+            <CountsLine counts={preview.unassigned} />
+            {preview.notValued > 0 && (
+              <p>
+                Parcels with a building of no recorded size, which get no value whatever their
+                group: {count(preview.notValued)}
+              </p>
+            )}
+          </>
+        )}
+      </StepFrame>
+    </SplitPage>
   )
 }
 

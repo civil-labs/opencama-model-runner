@@ -7,8 +7,6 @@ import { STATUS } from './statuses.ts'
 import type { Counts, SaleCounts } from './useSaleCounts.ts'
 
 const styles = stylex.create({
-  // Many groups make it wide.
-  scroll: { overflowX: 'auto' },
   used: { fontWeight: 'bold' },
 })
 
@@ -25,7 +23,7 @@ export function Funnel({ groups, noGroup }: SaleCounts) {
     if (all === 0 && !isUsed) return null
     return (
       <tr key={name} {...stylex.props(isUsed && styles.used)}>
-        <th scope="row" {...stylex.props(table.cell)}>
+        <th scope="row" {...stylex.props(table.cell, table.pinned)}>
           {name}
         </th>
         <td {...stylex.props(table.cell, table.number)}>{count(all)}</td>
@@ -39,11 +37,11 @@ export function Funnel({ groups, noGroup }: SaleCounts) {
   }
   const leftOut = saleStatuses.filter((status): status is SaleStatus => status !== 'used')
   return (
-    <div {...stylex.props(styles.scroll)}>
+    <div {...stylex.props(table.scroll)}>
       <table aria-label="Sales used and left out" {...stylex.props(table.table)}>
         <thead>
           <tr>
-            <td {...stylex.props(table.cell)} />
+            <td {...stylex.props(table.cell, table.pinned)} />
             {['All', ...columns.map(({ name }) => name)].map((name, i) => (
               <th key={i} scope="col" {...stylex.props(table.cell, table.number)}>
                 {name}

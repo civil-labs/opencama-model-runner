@@ -12,5 +12,6 @@ export const STATUS: Record<SaleStatus, string> = {
   no_building_size: 'No recorded building size',
   flagged: 'Flagged by the sales check',
   no_group: 'In no model group',
+  other: 'Left out by openavmkit',
   used: 'Used',
 }
