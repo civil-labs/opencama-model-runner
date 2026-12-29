@@ -1,0 +1,94 @@
+# The whole app, for local use. Copy .env.example to .env first.
+#
+#   docker compose up --build --wait
+name: model-runner
+
+x-logging: &logging
+  LOG_LEVEL: ${LOG_LEVEL:-}
+  LOG_FORMAT: ${LOG_FORMAT:-}
+  OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:-}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: model_runner_migrator
+      POSTGRES_PASSWORD: ${MIGRATOR_DATABASE_PASSWORD:-migrator}
+      POSTGRES_DB: model_runner
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: while it's initializing, it answers on its socket only.
+      test: pg_isready -h 127.0.0.1 -U model_runner_migrator -d model_runner
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Sets up the database, then exits.
+  setup:
+    image: model-runner-backend:local
+    build: &backend-build
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    command: [node, dist/setup.js]
+    healthcheck:
+      disable: true
+    environment:
+      <<: *logging
+      MIGRATOR_DATABASE_URL: postgres://model_runner_migrator:${MIGRATOR_DATABASE_PASSWORD:-migrator}@postgres/model_runner
+      BACKEND_DATABASE_PASSWORD: ${BACKEND_DATABASE_PASSWORD:-backend}
+      WORKER_DATABASE_PASSWORD: ${WORKER_DATABASE_PASSWORD:-worker}
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    image: model-runner-backend:local
+    build: *backend-build
+    environment:
+      <<: *logging
+      DATABASE_URL: postgres://model_runner_backend:${BACKEND_DATABASE_PASSWORD:-backend}@postgres/model_runner
+      APP_URL: ${APP_URL:-http://localhost:4320}
+      SESSION_KEY: ${SESSION_KEY:?see .env.example}
+      CIVIL_OS_URL: ${CIVIL_OS_URL:?see .env.example}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?see .env.example}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?see .env.example}
+      OIDC_SCOPE: ${OIDC_SCOPE:-}
+      BASEMAP_STYLE_URL: ${BASEMAP_STYLE_URL:-https://tiles.openfreemap.org/styles/positron}
+    ports:
+      - 127.0.0.1:${BACKEND_PORT:-4320}:4320
+    # A civil-os running on this machine is at http://host.docker.internal:PORT.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - data:/data
+    read_only: true
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  worker:
+    image: model-runner-worker:local
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      <<: *logging
+      DATABASE_URL: postgres://model_runner_worker:${WORKER_DATABASE_PASSWORD:-worker}@postgres/model_runner
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 4g
+    # A child process killed for memory leaves the worker running.
+    init: true
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+volumes:
+  database:
+  data:

@@ -1,4 +1,8 @@
-"""Runs the whole pipeline on local files, with no database: for development and tests.
+"""The worker's commands.
+
+    python -m model_runner_worker work
+
+The others run on local files, with no database: for development and tests.
 
 python -m model_runner_worker synthetic <folder> [--parcels 2000] [--seed 1]
 python -m model_runner_worker run <dataset> <settings.json> <out>
@@ -30,7 +34,13 @@ def main(arguments: list[str] | None = None) -> int:
     run.add_argument("dataset", type=Path)
     run.add_argument("settings", type=Path)
     run.add_argument("out", type=Path)
+    commands.add_parser("work", help="take jobs from the queue until told to stop")
     given = parser.parse_args(arguments)
+
+    if given.command == "work":
+        from .worker import work
+
+        return work()
 
     if given.command == "synthetic":
         from .synthetic import generate

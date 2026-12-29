@@ -302,6 +302,9 @@ schema`):
 - `image-test.sh` for each: starts, answers its health check, writes only to the
   volume, and holds the extension or license.
 - `compose.yaml`: Postgres, a one-time setup service, backend and worker.
+- The worker's image runs `work`, which checks its settings, database and volume, then
+  waits. PR 3 has it take jobs. Its image test values a small synthetic county with no
+  network.
 
 **Checks:** all of them, plus both image tests and `docker compose up --wait`.
 

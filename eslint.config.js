@@ -3,7 +3,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['**/dist', 'apps/worker', 'apps/backend/migrations'] },
+  { ignores: ['**/dist', 'apps/worker', 'apps/backend/migrations', '**/*.mjs'] },
   {
     files: ['**/*.ts'],
     extends: [js.configs.recommended, tseslint.configs.recommendedTypeChecked],

@@ -70,6 +70,7 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64
+          build-args: MODEL_RUNNER_VERSION=sha-${{ github.sha }}
           # The same scopes as ci.yml's build-image job, so each reuses the other's layers.
           cache-from: type=gha,scope=image-${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.service }}
