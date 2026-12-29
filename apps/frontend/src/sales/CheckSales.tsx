@@ -1,6 +1,7 @@
 /** Runs openavmkit's time adjustment and sales scrutiny, and says how old the last result is. */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
+import { askAgain } from '../api.ts'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
 import { JobProgress } from '../components/JobProgress.tsx'
 import { moment } from '../format.ts'
@@ -13,7 +14,7 @@ export function CheckSales() {
   const { project, settings, isSaved } = useProject()
   const projectId = project.id
   const { data, error } = useSalesCheck()
-  const again = () => queryClient.invalidateQueries(trpc.sales.check.queryFilter())
+  const again = () => askAgain(queryClient, trpc.sales.check.queryFilter())
   const start = useMutation(trpc.sales.startCheck.mutationOptions({ onSettled: again }))
   const cancel = useMutation(trpc.sales.cancelCheck.mutationOptions({ onSettled: again }))
   if (error) return <ErrorAlert error={error} />

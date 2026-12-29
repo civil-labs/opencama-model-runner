@@ -14,6 +14,7 @@ const FOR_EVERYONE: Record<string, string> = {
   'datasets.request': 'civil-os applies its own policy to it',
   'datasets.import': 'a dataset is shared by every project that uses it',
   'projects.create': 'the new project is their own',
+  'projects.duplicate': 'the copy is their own, and the original is only read',
 }
 
 interface Definition {

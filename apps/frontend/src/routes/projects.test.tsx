@@ -83,6 +83,32 @@ describe('the Data step', () => {
   })
 })
 
+describe('duplicating', () => {
+  const COPY = '0b6b7b1e-0000-4000-8000-00000000c0c0'
+
+  it("makes a copy of someone else's project, and opens it", async () => {
+    const { inputs } = withProject({ mine: false }, { 'projects.duplicate': () => ({ id: COPY }) })
+    const { router } = open(`/projects/${PROJECT}/sales`)
+    const name = await screen.findByLabelText<HTMLInputElement>('Name')
+    expect(name.value).toBe('Copy of Example county')
+    fireEvent.change(name, { target: { value: 'Mine' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Make a copy' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/projects/${COPY}/data`))
+    expect(inputs('projects.duplicate')).toEqual([{ from: PROJECT, name: 'Mine' }])
+  })
+
+  it('says why it failed, and stays', async () => {
+    withProject({}, {
+      'projects.duplicate': () => {
+        throw new Refusal(404, "This project doesn't exist.")
+      },
+    })
+    await openData()
+    fireEvent.click(screen.getByRole('button', { name: 'Make a copy' }))
+    expect((await screen.findByRole('alert')).textContent).toContain("doesn't exist")
+  })
+})
+
 describe('a new project', () => {
   it('imports the chosen dataset, waits for it, and starts from it', async () => {
     const statuses = ['downloading', 'ready'] as const

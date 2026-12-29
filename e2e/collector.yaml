@@ -1,0 +1,17 @@
+# Reads the apps' output as it is, with no rules for converting fields.
+receivers:
+  otlp_json_file:
+    include: [/logs/*.jsonl]
+    start_at: beginning
+exporters:
+  file:
+    path: /logs/collected.json
+    flush_interval: 200ms
+service:
+  pipelines:
+    logs:
+      receivers: [otlp_json_file]
+      exporters: [file]
+  telemetry:
+    metrics:
+      level: none

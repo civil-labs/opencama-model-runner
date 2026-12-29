@@ -1,0 +1,12 @@
+{
+  "name": "@model-runner/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc",
+    "e2e": "sh run.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

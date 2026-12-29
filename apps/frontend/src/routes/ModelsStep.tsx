@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
 import { useState } from 'react'
+import { askAgain } from '../api.ts'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
 import { table } from '../components/table.ts'
 import { useProject } from '../projects/editor.ts'
@@ -118,7 +119,7 @@ function RunModels({ isActive }: { isActive: boolean }) {
   const start = useMutation(
     trpc.runs.start.mutationOptions({
       onSuccess: () => setName(''),
-      onSettled: () => queryClient.invalidateQueries(trpc.runs.list.queryFilter()),
+      onSettled: () => askAgain(queryClient, trpc.runs.list.queryFilter()),
     }),
   )
   if (!mine) return null
