@@ -15,6 +15,7 @@ import { Footer } from './components/Footer.tsx'
 import { Navbar } from './components/Navbar.tsx'
 import { RouteError } from './components/RouteError.tsx'
 import { DataStep } from './routes/DataStep.tsx'
+import { GroupsStep } from './routes/GroupsStep.tsx'
 import { NewProjectPage } from './routes/NewProjectPage.tsx'
 import { NotFound } from './routes/NotFound.tsx'
 import { ProjectLayout } from './routes/ProjectLayout.tsx'
@@ -122,7 +123,9 @@ const stepRoute = createRoute({
   },
   component: function ProjectStep() {
     const { step } = stepRoute.useParams()
-    return step === 'data' ? <DataStep /> : <StepPage step={step} />
+    if (step === 'data') return <DataStep />
+    if (step === 'groups') return <GroupsStep />
+    return <StepPage step={step} />
   },
 })
 

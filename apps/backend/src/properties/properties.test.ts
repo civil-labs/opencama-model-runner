@@ -1,11 +1,16 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { Condition, ModelGroup, ProjectSettings } from '@model-runner/contracts'
+import {
+  UNASSIGNED,
+  type Condition,
+  type ModelGroup,
+  type ProjectSettings,
+} from '@model-runner/contracts'
 import { beforeAll, describe, expect, inject, it } from 'vitest'
 import { datasetSummary, type DatasetSummary } from '../datasets/summary.ts'
 import { exampleSettings } from '../test/rows.ts'
 import { DuckDB, text } from './duckdb.ts'
-import { Properties, UNASSIGNED, UnknownField } from './index.ts'
+import { Properties, UnknownField } from './index.ts'
 
 const county = inject('county')
 const volume = dirname(county)

@@ -4,13 +4,18 @@
  */
 import { join } from 'node:path'
 import type { DuckDBBlobValue } from '@duckdb/node-api'
-import { PARCEL_LAYER, type ProjectSettings } from '@model-runner/contracts'
+import {
+  NOT_VALUED,
+  PARCEL_LAYER,
+  UNASSIGNED,
+  type ProjectSettings,
+} from '@model-runner/contracts'
 import type { DatasetSummary } from '../datasets/summary.ts'
 import { column, DuckDB, Parameters, text, type DuckDBOptions } from './duckdb.ts'
-import { fieldOf, groupOf, NOT_VALUED, saleCounts, UNASSIGNED, valueOf } from './rules.ts'
+import { fieldOf, groupOf, saleCounts, valueOf } from './rules.ts'
 import { degrees, TILE_BUFFER, TILE_UNITS, tileArea, type Tile } from './tiles.ts'
 
-export { NOT_VALUED, UNASSIGNED, UnknownField } from './rules.ts'
+export { UnknownField } from './rules.ts'
 
 /** Where the worker puts what it prepared, in a dataset's folder. */
 const PREPARED = 'prepared'
@@ -22,6 +27,9 @@ export interface Imported {
   folder: string
   summary: DatasetSummary
 }
+
+/** [west, south, east, north], in degrees. */
+export type Bounds = [number, number, number, number]
 
 export interface GroupCounts {
   parcels: number
@@ -136,13 +144,38 @@ export class Properties {
   }
 
   /** [west, south, east, north] of all parcels in degrees, or null if none has a shape. */
-  async bounds({ folder }: Imported): Promise<[number, number, number, number] | null> {
+  async bounds({ folder }: Imported): Promise<Bounds | null> {
     type Box = { min_x: number | null; min_y: number; max_x: number; max_y: number }
     const [box] = await this.#db.query<Box>(`
       select min(min_x) as min_x, min(min_y) as min_y, max(max_x) as max_x, max(max_y) as max_y
       from ${this.#file(folder, 'parcels')}`)
     if (!box || box.min_x === null) return null
     return [...degrees(box.min_x, box.min_y), ...degrees(box.max_x, box.max_y)]
+  }
+
+  /** A parcel's characteristics that aren't blank, and where it is, in degrees. */
+  async parcel({ folder, summary }: Imported, id: string) {
+    const p = new Parameters()
+    const values = summary.fields.map((field, index) => {
+      const { value, blank } = valueOf(field)
+      return `case when ${blank} then null else ${value} end as "${index}"`
+    })
+    const [row] = await this.#db.query<Record<string, string | number | boolean | null>>(
+      `select address, min_x, min_y, max_x, max_y, ${values.join(', ')}
+      from ${this.#file(folder, 'parcels')} where parcel_id = ${p.add(id)}`,
+      p,
+    )
+    if (!row) return null
+    const [west, south, east, north] = [row.min_x, row.min_y, row.max_x, row.max_y].map(Number)
+    const box: Bounds = [...degrees(west!, south!), ...degrees(east!, north!)]
+    return {
+      address: row.address as string | null,
+      box: row.min_x === null ? null : box,
+      values: summary.fields.flatMap(({ name }, index) => {
+        const value = row[index]!
+        return value === null ? [] : [{ field: name, value }]
+      }),
+    }
   }
 
   /**

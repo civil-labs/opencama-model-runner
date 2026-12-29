@@ -1,45 +1,12 @@
-import type { ProjectSettings } from '@model-runner/contracts'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Project } from '../projects/editor.ts'
-import { backend, Refusal } from '../test/backend.ts'
+import { Refusal, withProject } from '../test/backend.ts'
 import { open } from '../test/open.tsx'
 import { DATASET, exampleProject, PROJECT } from '../test/project.ts'
 import { withValuationDate } from './DataStep.tsx'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const about = () => ({ version: 'dev', basemapStyleUrl: 'https://tiles.example.com/s.json' })
-type Save = { settingsVersion: number; settings: ProjectSettings }
-
-/** An API with one project, which it keeps. */
-function withProject(changes: Partial<Project> = {}, others = {}) {
-  let project = { ...exampleProject, ...changes }
-  const saved = () => {
-    const { settings, settingsVersion, acceptedSteps } = project
-    return { settings, settingsVersion, acceptedSteps }
-  }
-  return backend({
-    about,
-    'projects.list': () => [],
-    'projects.get': () => project,
-    'projects.save': ({ settingsVersion, settings }: Save) => {
-      if (settingsVersion !== project.settingsVersion) throw new Refusal(409, 'Reload the page.')
-      project = { ...project, settings, settingsVersion: settingsVersion + 1, acceptedSteps: [] }
-      return saved()
-    },
-    'projects.confirm': ({ step }: { step: 'data' }) => {
-      const { settingsVersion } = project
-      project = { ...project, acceptedSteps: [step], settingsVersion: settingsVersion + 1 }
-      return saved()
-    },
-    'properties.completeness': () => [
-      { name: 'land_use', parcels: { has: 1995, of: 1995 }, sales: { has: 999, of: 1000 } },
-      { name: 'bldg_type', parcels: { has: 1, of: 1500 }, sales: { has: 0, of: 0 } },
-    ],
-    ...others,
-  })
-}
 const openData = async () => {
   open(`/projects/${PROJECT}/data`)
   await screen.findByRole('heading', { name: 'Data' })
@@ -118,7 +85,9 @@ describe('the Data step', () => {
 
 describe('a new project', () => {
   it('imports the chosen dataset, waits for it, and starts from it', async () => {
-    const statuses = ['downloading', 'ready']
+    const statuses = ['downloading', 'ready'] as const
+    let asked = 0
+    const status = () => statuses[Math.min(asked, 1)]
     const { inputs } = withProject({}, {
       'datasets.list': () => ({
         datasets: [
@@ -128,20 +97,25 @@ describe('a new project', () => {
             salesSince: null,
             createdAt: null,
             hasValuation: true,
-            here: null,
+            here: asked === 0 ? null : { id: DATASET, status: status(), error: null },
           },
         ],
         next: null,
       }),
       'datasets.valuations': () => [],
       'datasets.import': () => ({ id: DATASET }),
-      'datasets.get': () => ({ id: DATASET, status: statuses.shift() ?? 'ready', error: null }),
+      'datasets.get': () => {
+        const answer = { id: DATASET, status: status(), error: null }
+        asked += 1
+        return answer
+      },
       'projects.create': () => ({ id: PROJECT }),
     })
     const { router } = open('/projects/new')
     fireEvent.click(await screen.findByRole('button', { name: 'Choose' }))
     expect(await screen.findByText(/Downloading the dataset/)).toBeDefined()
     const name = await screen.findByLabelText('Name', {}, { timeout: 4000 })
+    expect(await screen.findByRole('cell', { name: 'Ready' })).toBeDefined()
     fireEvent.change(name, { target: { value: 'Mine' } })
     fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
     await waitFor(() => expect(router.state.location.pathname).toBe(`/projects/${PROJECT}/data`))

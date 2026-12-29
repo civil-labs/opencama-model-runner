@@ -1,5 +1,4 @@
 import json
-import os
 import socket
 from datetime import date
 from pathlib import Path
@@ -10,6 +9,7 @@ import pytest
 from openavmkit.utilities.settings import load_settings
 from projects import group, one_of, project
 from pydantic import ValidationError
+from tagged import tagged
 
 from model_runner_worker.openavmkit_inputs import (
     SQFT_PER_SQM,
@@ -29,20 +29,13 @@ def _write(folder: Path, prepared: Prepared, settings: ProjectSettings) -> dict[
 
 def _tagged(folder: Path, monkeypatch: pytest.MonkeyPatch) -> pd.Series:
     """Each parcel's group, as openavmkit tags it."""
-    from openavmkit.headless import run_stage
 
     def refuse(*_: object, **__: object) -> None:
         raise AssertionError("openavmkit tried to use the network")
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
-    before = os.getcwd()
-    try:
-        run_stage(folder, "assemble", lambda _: None, lambda: False)
-    finally:
-        os.chdir(before)
-    universe = pd.read_parquet(folder / "out" / "look" / "1-assemble-universe.parquet")
-    return universe.set_index("key")["model_group"]
+    return tagged(folder)
 
 
 def test_condition_filters(prepared: Prepared) -> None:
@@ -114,7 +107,7 @@ def test_openavmkit_puts_each_parcel_in_the_expected_group(
     assert set(got.index) == set(p.index), "every parcel stays in, with or without a shape"
     counts = expected.value_counts()
     assert len(counts) == 8, f"the county needs a parcel for each rule: {counts}"
-    got = got.fillna("UNKNOWN").replace("", "UNKNOWN").astype(str)
+    got = got.replace("", "UNKNOWN").astype(str)
     pd.testing.assert_series_equal(got, expected.reindex(got.index), check_names=False)
 
 

@@ -424,14 +424,15 @@ with browser caching. `pnpm perf:tiles` measures the speed target on 10,000
 parcels with detailed outlines. **If it misses, the agent stops and tells the
 owner before switching to PostGIS.**
 
-**6.4 Data step** (`feat: data step`): choosing or requesting a dataset, import
+**6.4 Data step** (`feat: data step`): the projects list; choosing or requesting a dataset for a new project, import
 progress, counts, field completeness, problems, and the project's units, time
 zone, valuation date and neighborhoods.
 
 **6.5 Model groups step** (`feat: model groups step`): the ordered groups and
 rules, values with counts, live preview on the map, small-group checks, and
 suggestions adapted from OAK box. Test: the preview and openavmkit give the same
-group for every synthetic parcel.
+group for every synthetic parcel, and the same sales for each group. That needs the
+sale rules in SQL, so they're here too, apart from the user's own decisions on sales.
 
 **Checks:** all of them, plus `pnpm perf:tiles`, with its figures in the PR.
 
@@ -444,7 +445,8 @@ rule; and the warning shows below 300 sales, and not when adjustment is off.
 
 **7.2 Sales review** (`feat: review flagged sales`): the check job, funnel, table
 and map, reasons in plain words, keep and exclude with notes, and the out-of-date
-mark. Tests: Keep overrides codes and flags, but not price, several parcels or
+mark. The Model groups step says so if the check's own counts of parcels differ from
+the preview's. Tests: Keep overrides codes and flags, but not price, several parcels or
 partial transfers.
 
 **7.3 Evaluate** (`feat: evaluate existing values`): the ratio study by group,

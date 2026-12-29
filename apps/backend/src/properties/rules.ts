@@ -2,16 +2,17 @@
  * Model group rules and sale rules, as SQL. The worker applies the same ones when it
  * runs openavmkit (openavmkit_inputs.py and sale_rules.py), and a test compares them.
  */
-import type { Condition, ModelGroup, ProjectSettings } from '@model-runner/contracts'
+import {
+  NOT_VALUED,
+  UNASSIGNED,
+  type Condition,
+  type ModelGroup,
+  type ProjectSettings,
+} from '@model-runner/contracts'
 import type { DatasetField, DatasetSummary } from '../datasets/summary.ts'
 import { column, type Parameters } from './duckdb.ts'
 
 const SQFT_PER_SQM = 10.763910416709722
-
-/** What a parcel has instead of a group's place in the list. */
-export const UNASSIGNED = -1
-/** It has a building, and nobody knows how big, so it gets no value. */
-export const NOT_VALUED = -2
 
 /** Building fields that are 0 on vacant land, and so aren't blank. */
 const ZERO_WHEN_VACANT = new Set(['bldg_area_sq_m', 'bldg_count'])
