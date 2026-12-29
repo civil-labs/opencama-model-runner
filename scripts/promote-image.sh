@@ -1,12 +1,13 @@
 #!/bin/sh
 # Copied from civil-os scripts/promote-image.sh at 2f519e9 (docs/github-setup.md). Carry
-# fixes over from there; doc paths below are civil-os's.
+# fixes over from there; doc paths below are civil-os's. Changed here to also take a
+# 64-hex commit SHA: this repository uses Git's SHA-256 format, and civil-os doesn't.
 # Promote one service's main image to a release tag, without rebuilding it
 # (docs/image-promotion/spec.md):
 #
 #   sh scripts/promote-image.sh IMAGE COMMIT_SHA RELEASE_TAG
 #
-# e.g. ghcr.io/civil-labs/opencama-record-keeper <40-hex sha> v1.2.3. It waits for
+# e.g. ghcr.io/civil-labs/opencama-record-keeper <full sha> v1.2.3. It waits for
 # IMAGE:sha-<first 7 of COMMIT_SHA>, which the main build pushes, then tags
 # that image index RELEASE_TAG and checks both tags resolve to the same digest.
 # An existing RELEASE_TAG is left alone: fine if it already has that digest,
@@ -22,7 +23,7 @@
 set -eu
 
 usage() {
-  echo "usage: promote-image.sh IMAGE COMMIT_SHA RELEASE_TAG (tag vX.Y.Z, 40-hex SHA)" >&2
+  echo "usage: promote-image.sh IMAGE COMMIT_SHA RELEASE_TAG (tag vX.Y.Z, full 40- or 64-hex SHA)" >&2
   exit 2
 }
 
@@ -30,7 +31,7 @@ usage() {
 image=$1
 sha=$2
 tag=$3
-printf '%s\n' "$sha" | grep -qE '^[0-9a-f]{40}$' || usage
+printf '%s\n' "$sha" | grep -qE '^([0-9a-f]{40}|[0-9a-f]{64})$' || usage
 printf '%s\n' "$tag" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$' || usage
 [ -n "$image" ] || usage
 
