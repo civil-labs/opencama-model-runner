@@ -326,7 +326,7 @@ versions in effect on its own date, which openavmkit prefers over today's.
 | `bldg_count` | The number of buildings |
 | `bldg_year_built`, `bldg_effective_year_built` | The main building's |
 | `bldg_rooms_bed`, `bldg_rooms_bath_full`, `bldg_rooms_bath_half` | The sum over the parcel's buildings |
-| `bldg_quality_num`, `bldg_condition_num` | The main building's quality and condition modifiers |
+| `bldg_quality_num`, `bldg_condition_num` | The main building's own quality and condition modifiers, or else its quality's and condition's |
 | `sale_price`, `sale_date` | `transfer_amount`; `transfer_timestamp`, as a date in the project's time zone |
 | `assr_market_value` | The existing value ([Evaluate](#4-evaluate)) |
 | Extra fields | Each `properties.*` column, the land use type, and the improvement's names for quality and condition |
@@ -336,10 +336,11 @@ versions in effect on its own date, which openavmkit prefers over today's.
   default) or metric units, converted once by the worker.
 - **Vacant** means the parcel has no building on that date. openavmkit's own
   rule is a blank finished area, which would treat a building with no recorded
-  size as vacant land. Such parcels are counted and shown on the Data step.
-- **Missing land area:** openavmkit fills it from the parcel's shape. That's
-  wrong for condo units stacked on one shape, so parcels that share a shape
-  keep a blank area.
+  size as vacant land. **A parcel with a building but no size on any of them gets
+  no value.** It and its sales are kept out of openavmkit's input. The Data step
+  counts these parcels, and maps show them as not valued.
+- **Missing land area** is filled from the parcel's shape. That's wrong for condo
+  units stacked on one shape, so parcels that share a shape keep a blank area.
 - **A parcel with no shape** is still valued where a model allows it, and isn't
   on the map.
 

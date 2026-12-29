@@ -75,8 +75,8 @@ The owner accepted these on 2026-12-28.
 
 ## Findings from planning
 
-Read in openavmkit at the pinned commit, `f49c618`. Nothing has been run yet: PR 1
-does that.
+Read in openavmkit at the pinned commit, `f49c618`. Findings 15 on come from
+running it in PR 1.
 
 1. **`is_vacant` is openavmkit's own.** It turns a blank finished area into 0,
    marks the parcel vacant and removes its building's characteristics. A flag from
@@ -117,6 +117,22 @@ does that.
 14. **It logs job arguments and full tracebacks.** Arguments hold only our job's ID.
     Tasks catch their own errors and raise a plain one, so an openavmkit message that
     quotes property data can't reach the logs.
+15. **Linear models silently lose text values that have a space or punctuation.** It
+    makes a column named `neighborhood_Mill Creek`, renames it to
+    `neighborhood_Mill_Creek`, and then looks for the old name. MRA ran without error
+    and ignored nearly every neighborhood. The worker gives openavmkit codes with only
+    letters and digits, and keeps a lookup back to the real names.
+16. **Its location and area step fills every blank land area from the shape,** and
+    stops if one is still blank. The worker turns that step off and does the work
+    itself, leaving condos that share a shape blank.
+17. **It leaves out parcels with no shape.** The spec values them, so the worker gives
+    them a tiny stand-in shape. Nothing in our runs measures shapes, and their latitude
+    and longitude stay blank.
+18. **Its rules read a blank number as 0,** and vacant land has made-up building values.
+    "Built at most 1950" would match a vacant lot. Each condition checks for blanks
+    itself.
+19. **A sale of a retired parcel has nothing to value,** since the parcel isn't in the
+    universe. These get their own line in the funnel.
 
 ## Reading the spec
 
@@ -167,9 +183,9 @@ the spec needs, this is where we find out.
 - One function picks the versions in effect on a date. The universe uses the legal
   date, and each sale its own.
 - Writes `parcels.parquet` (sorted by location, with shapes in Web Mercator and
-  their bounds) and `sales.parquet`, then openavmkit's inputs from those.
-- Main building, sums, unit conversion, blank land area for shared shapes, and
-  decision 1.
+  their bounds) and `sales.parquet`, in metric and the same for every project.
+- Main building, sums, land area from the shape unless it's shared, and which
+  parcels decision 1 covers.
 - Counts of each problem the Data step reports.
 - Tests: one per row of the spec's mapping table, and one per awkward case.
 
@@ -178,6 +194,9 @@ the spec needs, this is where we find out.
 - A Pydantic `ProjectSettings` with units, time zone, valuation date, neighborhood
   source, groups, sale codes, window, decisions, time adjustment, variables and
   models.
+- Writes openavmkit's input files from the prepared ones, in the project's units,
+  without decision 1's parcels. Text values are codes (finding 15).
+- Picks the sales that count, and gives each other sale one reason.
 - Turns it into openavmkit's `settings.json`: group filters, `use_sales_from`,
   `write_flags`, `keep_file`, `invalid_key_file`, variables per engine, the three
   engines and the ensemble.
