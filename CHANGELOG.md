@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/civil-labs/opencama-model-runner/compare/v0.1.0...v0.1.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* promote images for SHA-256 commit IDs ([#17](https://github.com/civil-labs/opencama-model-runner/issues/17)) ([4b6bf43](https://github.com/civil-labs/opencama-model-runner/commit/4b6bf43ff58f45a35031f281ba09e24df6e6f77ff51bd01df06fcd779e6d8b67))
+
 ## 0.1.0 (2026-12-29)
 
 
