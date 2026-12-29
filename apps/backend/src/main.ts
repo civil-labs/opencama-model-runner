@@ -1,9 +1,9 @@
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { ConfigError, readConfig, readLoggingConfig } from './config.ts'
-import { DownloadFailed } from './datasets/download.ts'
 import { failInterrupted } from './datasets/index.ts'
 import { openDatabase } from './db/index.ts'
+import { addJob } from './jobs/index.ts'
 import { createLogger, exceptionAttributes } from './logging/logger.ts'
 
 const logger = createLogger(readLoggingConfig(process.env))
@@ -19,9 +19,9 @@ async function start(): Promise<void> {
 
   await failInterrupted({ db })
 
-  // The job that imports a dataset arrives with the queue, in the plan's PR 3.
-  const importDataset = () =>
-    Promise.reject(new DownloadFailed("This version can't import datasets yet."))
+  const importDataset = async (datasetId: string, userId: string) => {
+    await addJob({ db, logger }, { kind: 'import_dataset', datasetId, userId })
+  }
   const app = createApp({ config, db, logger, importDataset })
   const server = serve({ fetch: app.fetch, port: config.PORT })
   logger.log('info', 'Started', { 'server.port': config.PORT }, 'model_runner.started')
