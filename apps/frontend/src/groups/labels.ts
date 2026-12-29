@@ -1,7 +1,7 @@
 import type { ProjectSettings } from '@model-runner/contracts'
 import type { DatasetField } from '../projects/editor.ts'
 
-const SQFT_PER_SQM = 10.763910416709722
+export const SQFT_PER_SQM = 10.763910416709722
 
 export function fieldLabel(field: DatasetField, units: ProjectSettings['units']): string {
   if (!field.area) return field.label

@@ -206,6 +206,31 @@ export async function lastSalesCheck(db: Database | Transaction, projectId: stri
   return last
 }
 
+/** A run whose results can be used, or undefined. */
+export async function finishedRun(db: Database, id: string) {
+  const [run] = await db
+    .select({
+      id: runs.id,
+      projectId: runs.projectId,
+      name: runs.name,
+      startedBy: users.name,
+      settings: runs.settings,
+      saleDecisions: runs.saleDecisions,
+      folder: runs.folder,
+      toolVersions: runs.toolVersions,
+      result: runs.result,
+      createdAt: runs.createdAt,
+      datasetFolder: datasets.folder,
+    })
+    .from(runs)
+    .innerJoin(users, eq(users.id, runs.startedById))
+    .innerJoin(jobs, eq(jobs.runId, runs.id))
+    .innerJoin(datasets, eq(datasets.id, jobs.datasetId))
+    .innerJoin(sql`procrastinate_jobs q`, sql`q.id = ${jobs.queueJobId}`)
+    .where(and(eq(runs.id, id), sql`q.status = 'succeeded'`))
+  return run
+}
+
 const columns = {
   id: jobs.id,
   kind: jobs.kind,

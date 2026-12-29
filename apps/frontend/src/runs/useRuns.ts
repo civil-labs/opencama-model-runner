@@ -32,4 +32,6 @@ export function useRuns() {
   )
 }
 
+export const modelName = (model: string) => MODELS[model as keyof typeof MODELS]
+
 export const runName = ({ name }: Pick<Run, 'name'>) => name ?? 'Unnamed run'

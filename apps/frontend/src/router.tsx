@@ -22,8 +22,8 @@ import { NewProjectPage } from './routes/NewProjectPage.tsx'
 import { NotFound } from './routes/NotFound.tsx'
 import { ProjectLayout } from './routes/ProjectLayout.tsx'
 import { ProjectsPage } from './routes/ProjectsPage.tsx'
+import { ResultsStep } from './routes/ResultsStep.tsx'
 import { SalesStep } from './routes/SalesStep.tsx'
-import { StepPage } from './routes/StepPage.tsx'
 import { VariablesStep } from './routes/VariablesStep.tsx'
 import { isStep } from './steps.ts'
 import { spacing } from './theme/tokens.stylex.ts'
@@ -130,13 +130,14 @@ const stepRoute = createRoute({
     typeof run === 'string' && UUID.test(run) ? { run } : {},
   component: function ProjectStep() {
     const { step } = stepRoute.useParams()
+    const { run } = stepRoute.useSearch()
     if (step === 'data') return <DataStep />
     if (step === 'groups') return <GroupsStep />
     if (step === 'sales') return <SalesStep />
     if (step === 'evaluate') return <EvaluateStep />
     if (step === 'variables') return <VariablesStep />
     if (step === 'models') return <ModelsStep />
-    return <StepPage step={step} />
+    return <ResultsStep runId={run} />
   },
 })
 
