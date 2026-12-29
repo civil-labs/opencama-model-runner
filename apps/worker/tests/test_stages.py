@@ -33,7 +33,8 @@ def _run(folder: Path, script: str, **options: object) -> list[Progress]:
 def _running(pid: int) -> bool:
     try:
         state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
+        # The second is when it goes between opening the file and reading it.
         return False
     return state != "Z"
 
