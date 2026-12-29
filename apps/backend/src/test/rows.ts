@@ -38,6 +38,8 @@ export const exampleSummary: DatasetSummary = {
     field('land_area_sq_m', 'number', { area: true }),
     field('is_vacant', 'boolean'),
     field('bldg_type', 'text', { building: true }),
+    field('bldg_area_sq_m', 'number', { building: true, area: true }),
+    field('latitude', 'number'),
   ],
   neighborhood_definitions: [
     { id: '0811c325-175e-595d-ae6d-2bbb516f9f01', name: 'Assessor', column: 'neighborhood_a' },

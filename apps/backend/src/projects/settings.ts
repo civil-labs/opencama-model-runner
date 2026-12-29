@@ -7,6 +7,7 @@ import {
   type ProjectSettings,
   type Step,
 } from '@model-runner/contracts'
+import { NEIGHBORHOOD, variablesOf } from '../properties/variables.ts'
 import type { DatasetField, DatasetSummary } from '../datasets/summary.ts'
 
 export function newSettings(
@@ -73,6 +74,12 @@ export function problemWith(settings: ProjectSettings, summary: DatasetSummary):
   for (const group of settings.groups) {
     const wrong = group.conditions.find((c) => !fits(c, fields.get(c.field)))
     if (wrong) return `A rule of ${group.name} doesn't fit this dataset's "${wrong.field}".`
+  }
+  // Neighborhoods can be turned off after they were chosen. Then nothing uses them.
+  const allowed = new Set([NEIGHBORHOOD, ...variablesOf(summary, settings).map((v) => v.name)])
+  for (const { name, linear_variables, ml_variables } of settings.groups) {
+    const wrong = [...linear_variables, ...ml_variables].find((v) => !allowed.has(v))
+    if (wrong) return `The models of ${name} can't learn from "${wrong}".`
   }
   return null
 }

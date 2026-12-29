@@ -15,6 +15,7 @@ import type { DatasetSummary } from '../datasets/summary.ts'
 import type { SaleDecisions } from '../db/schema.ts'
 import { column, DuckDB, Parameters, text, type DuckDBOptions } from './duckdb.ts'
 import { fieldOf, groupOf, saleReason, valueOf } from './rules.ts'
+import { variablesOf, type Variable } from './variables.ts'
 import { degrees, TILE_BUFFER, TILE_UNITS, tileArea, type Tile } from './tiles.ts'
 
 export { UnknownField } from './rules.ts'
@@ -110,6 +111,51 @@ export class Properties {
       parcels: share(parcels, index, building),
       sales: share(sales, index, building),
     }))
+  }
+
+  /** How much each group's parcels and used sales have of each variable, in the groups' order. */
+  async variables(dataset: Imported, settings: ProjectSettings, decisions: SaleDecisions) {
+    const variables = variablesOf(dataset.summary, settings)
+    const forParcels = new Parameters()
+    const forSales = new Parameters()
+    // A vacant parcel has no building to know about.
+    const counted = ({ building }: Variable) => (building ? 'not is_vacant' : 'true')
+    const about = variables.map(
+      (v, i) => `count_if(${counted(v)})::integer as "of${i}",
+        count_if(${counted(v)} and ${column(v.column)} is not null)::integer as "has${i}",
+        count(distinct ${column(v.column)}) filter (${counted(v)})::integer as "values${i}"`,
+    )
+    const blank = variables.map(
+      (v, i) =>
+        `count_if(${counted(v)} and ${column(v.column)} is null)::integer as "blankSales${i}"`,
+    )
+    type Row = Record<string, number> & { place: number }
+    const [parcels, sales] = await Promise.all([
+      this.#db.query<Row>(
+        `select place, ${about.join(', ')}
+        from (select *, ${groupOf(settings.groups, settings.units, dataset.summary, forParcels)}
+            as place from ${this.#file(dataset.folder, 'parcels')})
+        group by place`,
+        forParcels,
+      ),
+      this.#db.query<Row>(
+        `select place, ${blank.join(', ')}
+        from (${this.#sales(dataset, settings, decisions, null, forSales)})
+        where reason is null group by place`,
+        forSales,
+      ),
+    ])
+    return settings.groups.map((_, place) => {
+      const rows = [parcels, sales].map((all) => all.find((row) => row.place === place))
+      const count = (name: string) => rows.reduce((sum, row) => sum + (row?.[name] ?? 0), 0)
+      return variables.map((variable, i) => ({
+        ...variable,
+        has: count(`has${i}`),
+        of: count(`of${i}`),
+        values: count(`values${i}`),
+        blankSales: count(`blankSales${i}`),
+      }))
+    })
   }
 
   /** A field's values, with how many parcels have each. */

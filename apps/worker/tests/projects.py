@@ -13,6 +13,7 @@ LINEAR = [
     "bldg_condition_num",
     "bldg_age_years",
     "neighborhood",
+    "parcel_x_view",
 ]
 MACHINE_LEARNING = [*LINEAR, "latitude", "longitude", "bldg_rooms_bed"]
 

@@ -23,6 +23,7 @@ import { ProjectLayout } from './routes/ProjectLayout.tsx'
 import { ProjectsPage } from './routes/ProjectsPage.tsx'
 import { SalesStep } from './routes/SalesStep.tsx'
 import { StepPage } from './routes/StepPage.tsx'
+import { VariablesStep } from './routes/VariablesStep.tsx'
 import { isStep } from './steps.ts'
 import { spacing } from './theme/tokens.stylex.ts'
 
@@ -129,6 +130,7 @@ const stepRoute = createRoute({
     if (step === 'groups') return <GroupsStep />
     if (step === 'sales') return <SalesStep />
     if (step === 'evaluate') return <EvaluateStep />
+    if (step === 'variables') return <VariablesStep />
     return <StepPage step={step} />
   },
 })

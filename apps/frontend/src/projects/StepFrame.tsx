@@ -21,7 +21,14 @@ const styles = stylex.create({
   },
 })
 
-export function StepFrame({ step, children }: { step: ConfirmableStep; children: ReactNode }) {
+interface Props {
+  step: ConfirmableStep
+  /** Controls that anyone may use, such as for what to look at. */
+  before?: ReactNode
+  children: ReactNode
+}
+
+export function StepFrame({ step, before, children }: Props) {
   const { project, isSaved, problem, error, confirm } = useProject()
   const accepted = project.acceptedSteps.includes(step)
   const { name, about } = STEPS[step]
@@ -35,6 +42,7 @@ export function StepFrame({ step, children }: { step: ConfirmableStep; children:
           it.
         </p>
       )}
+      {before}
       <fieldset disabled={!project.mine} aria-label={name} {...stylex.props(styles.controls)}>
         {children}
         {project.mine && (

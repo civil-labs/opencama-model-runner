@@ -149,6 +149,11 @@ running it in PR 1.
 23. **A group with too few sales is skipped,** and the rest of the run goes on. The run
     says which group has no values.
 
+24. **A linear model stops the whole run at a number with a blank,** if any parcel
+   or sale in its group has one. A blank text is a value of its own, and a blank yes
+   or no is a no. A building with no year built gets an age of 0. A number that's
+   blank for the whole group is dropped without a word. LightGBM takes any blanks.
+
 ## Reading the spec
 
 Where the spec leaves room, this plan reads it as follows:
@@ -161,6 +166,11 @@ Where the spec leaves room, this plan reads it as follows:
   `clean`.
 - An owner's session that expires during a job doesn't stop it. Workers never use
   it.
+- "A field with blanks" that linear models can't use means a number with blanks,
+  counting an age whose year is unknown. Blank texts work, so one parcel without a
+  neighborhood doesn't take neighborhoods away from them.
+- "Any field made from" a price or value also covers an office's own number that's
+  named like one, such as "Assessed value". It isn't offered.
 - A parcel's "main building" when none is primary and sizes tie is the one with
   the lowest ID, so runs repeat.
 

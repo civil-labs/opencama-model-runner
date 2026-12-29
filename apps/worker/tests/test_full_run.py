@@ -85,8 +85,14 @@ def test_contributions_add_up(ran: Path) -> None:
 def test_contributions_use_the_datasets_names(ran: Path) -> None:
     table = pd.read_parquet(ran / "out" / "run" / "contributions_universe.parquet")
     names = set(table.columns)
-    assert {"bldg_area_sq_m", "land_area_sq_m", "neighborhood", "bldg_age_years"} <= names
-    assert not [n for n in names if n.startswith("neighborhood_") or n.endswith("sqft")]
+    assert {
+        "bldg_area_sq_m",
+        "land_area_sq_m",
+        "neighborhood",
+        "bldg_age_years",
+        "parcel_x_view",
+    } <= names
+    assert not [n for n in names if n.startswith("neighborhood_") or n.endswith(("sqft", "_True"))]
 
 
 def test_mra_uses_every_neighborhood(ran: Path) -> None:

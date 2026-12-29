@@ -29,9 +29,11 @@ let checked: string
 /** What the worker made of each sale. */
 let worked: Map<string, { status: string; group: string | null }>
 
+// One for all calls, since each has a DuckDB to start.
+let services: ReturnType<typeof testApp>['services']
 const as = (id: string) =>
   appRouter.createCaller({
-    ...testApp(database, { VOLUME_PATH: dirname(county) }).services,
+    ...services,
     civilOs: {} as CivilOs,
     session: { idHash: 'h', user: { id, name: null, email: null } },
   })
@@ -92,6 +94,7 @@ const refusal = async (promise: Promise<unknown>) => {
 
 beforeAll(async () => {
   database = await testDatabase()
+  services = testApp(database, { VOLUME_PATH: dirname(county) }).services
   const { db } = database
   owner = await addUser(db)
   const written = await readFile(join(county, 'prepared', 'dataset.json'), 'utf8')

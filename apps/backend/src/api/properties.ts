@@ -3,6 +3,7 @@ import { MIN_SALES_TO_MODEL, modelGroup } from '@model-runner/contracts'
 import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 import { UnknownField } from '../properties/index.ts'
+import { fitsLinear, usualVariables } from '../properties/variables.ts'
 import { SUGGEST_FIELDS, suggestGroups } from '../properties/suggest.ts'
 import { ofProject, readyDataset, signedIn, t } from './procedures.ts'
 
@@ -52,6 +53,27 @@ export const propertiesRouter = t.router({
       // With the names and colors that go with these places, whatever the page has by now.
       const named = settings.groups.map(({ id, name, color }, i) => ({ id, name, color, ...groups[i]! }))
       return { ...rest, groups: named }
+    }),
+
+  /** What each modeled group's models can learn from, and what they usually do. */
+  variables: ofProject
+    .input(z.object({ settingsVersion: z.int() }))
+    .query(async ({ ctx: { properties, dataset, settings, decisions } }) => {
+      const byGroup = await properties.variables(dataset, settings, decisions)
+      return settings.groups.flatMap(({ id, modeled }, i) => {
+        const found = byGroup[i]!
+        const variables = found.map(({ name, label, type, area, ...filled }) => ({
+          name,
+          label,
+          type,
+          area,
+          has: filled.has,
+          of: filled.of,
+          values: filled.values,
+          fitsLinear: fitsLinear({ type }, filled),
+        }))
+        return modeled ? [{ id, variables, usual: usualVariables(found) }] : []
+      })
     }),
 
   /** Groups to start from. Those with too few sales to model start out not modeled. */
