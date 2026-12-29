@@ -1,0 +1,48 @@
+# The demo's identity provider, for the `demo` profile in compose.yaml and the
+# backend's tests. Everything here is made up. Never use it anywhere else.
+#
+#   users:     alex@example.com and sam@example.com, password demo-password
+#   client:    model-runner / model-runner-demo-secret
+#   audience:  civil-os
+#
+# Browsers send any *.localhost name to this machine, and Compose gives the name to
+# this container, so the browser and the backend can use the same issuer.
+issuer: http://idp.localhost:4390/dex
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:4390
+
+oauth2:
+  skipApprovalScreen: true
+
+enablePasswordDB: true
+
+staticClients:
+  - id: model-runner
+    name: OpenCAMA Model Runner
+    secret: model-runner-demo-secret
+    redirectURIs:
+      - http://localhost:4320/api/auth/callback
+      # Vite's development server.
+      - http://localhost:3020/api/auth/callback
+
+  # civil-os's audience. Nobody signs in to it. Apps it trusts can ask for tokens
+  # that civil-os accepts, with the scope audience:server:client_id:civil-os.
+  - id: civil-os
+    name: civil-os API
+    secret: civil-os-demo-secret
+    trustedPeers:
+      - model-runner
+
+staticPasswords:
+  - email: alex@example.com
+    hash: "$2b$10$OHnfw/ph0jQY/pseHSFGGOlxGWxBZbHhgyvhgkk4yaol420Eir1Q6"
+    username: Alex Modeler
+    userID: 0b6b7b1e-0000-4000-8000-000000000001
+  - email: sam@example.com
+    hash: "$2b$10$OHnfw/ph0jQY/pseHSFGGOlxGWxBZbHhgyvhgkk4yaol420Eir1Q6"
+    username: Sam Modeler
+    userID: 0b6b7b1e-0000-4000-8000-000000000002
