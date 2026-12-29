@@ -5,6 +5,7 @@ description = "Runs openavmkit on civil-os modeling datasets"
 requires-python = "==3.11.*"
 dependencies = [
   "geopandas",
+  "jsonschema>=4.26.0",
   "numpy",
   "openavmkit",
   "pandas",
@@ -14,7 +15,14 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pandas-stubs", "pyright", "pytest", "pytest-timeout", "ruff"]
+dev = [
+    "pandas-stubs",
+    "pyright",
+    "pytest",
+    "pytest-timeout",
+    "ruff",
+    "types-jsonschema>=4.26.0.20261224",
+]
 
 [build-system]
 requires = ["hatchling"]

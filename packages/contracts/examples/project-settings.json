@@ -1,0 +1,775 @@
+{
+  "accepted": [
+    {
+      "name": "only what's required",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "everything",
+      "settings": {
+        "version": 1,
+        "units": "metric",
+        "time_zone": "UTC",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": {
+          "source": "legal",
+          "definition_id": "0811c325-175e-595d-ae6d-2bbb516f9f01"
+        },
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "parcel_x_view",
+                "op": "is_one_of",
+                "values": [
+                  true
+                ]
+              },
+              {
+                "field": "land_use",
+                "op": "is_not_one_of",
+                "values": [
+                  "Retail"
+                ]
+              },
+              {
+                "field": "land_area_sq_m",
+                "op": "at_least",
+                "value": 100.5
+              },
+              {
+                "field": "land_area_sq_m",
+                "op": "at_most",
+                "value": 5000
+              },
+              {
+                "field": "bldg_type",
+                "op": "is_blank"
+              },
+              {
+                "field": "bldg_type",
+                "op": "is_not_blank"
+              }
+            ],
+            "match": "any",
+            "modeled": false,
+            "linear_variables": [
+              "bldg_area_sq_m"
+            ],
+            "ml_variables": [
+              "latitude"
+            ],
+            "engines": [
+              "mra"
+            ],
+            "time_adjustment": false,
+            "category": "commercial"
+          },
+          {
+            "id": "shops",
+            "name": "Shops",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "valid_codes": [
+            "a"
+          ],
+          "invalid_codes": [
+            "b"
+          ],
+          "window_start": "2021-01-01"
+        },
+        "tuning_trials": 5
+      }
+    },
+    {
+      "name": "no engines chosen",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ],
+            "engines": []
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "no groups",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a newer version",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        },
+        "version": 2
+      }
+    },
+    {
+      "name": "an unknown field",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        },
+        "colour": "red"
+      }
+    },
+    {
+      "name": "an unknown field in a group",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ],
+            "size": 1
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "no time zone",
+      "settings": {
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a made-up time zone",
+      "settings": {
+        "time_zone": "Mars/Olympus",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "unknown units",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        },
+        "units": "furlongs"
+      }
+    },
+    {
+      "name": "not a date",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "January 2026",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a date that doesn't exist",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-02-30",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a neighborhood source that isn't settled",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": {
+          "source": "drawn",
+          "definition_id": "x"
+        },
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a group ID with a space",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "my houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a color name",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "blue",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "two groups with one ID",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "houses",
+            "name": "More houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a group with no conditions",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": []
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a condition with no values",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": []
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "an unknown condition",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "sounds_like",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a number condition with a list",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_area_sq_m",
+                "op": "at_least",
+                "values": [
+                  "1"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "text for a number",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_area_sq_m",
+                "op": "at_least",
+                "value": "100"
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "an unknown engine",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ],
+            "engines": [
+              "guess"
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a code both valid and invalid",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "valid_codes": [
+            "a"
+          ],
+          "invalid_codes": [
+            "a"
+          ],
+          "window_start": "2021-01-01"
+        }
+      }
+    },
+    {
+      "name": "a window that starts too late",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2026-01-01"
+        }
+      }
+    },
+    {
+      "name": "no tuning trials",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ]
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        },
+        "tuning_trials": 0
+      }
+    },
+    {
+      "name": "yes for true",
+      "settings": {
+        "time_zone": "America/New_York",
+        "valuation_date": "2026-01-01",
+        "neighborhoods": null,
+        "groups": [
+          {
+            "id": "houses",
+            "name": "Houses",
+            "color": "#336699",
+            "conditions": [
+              {
+                "field": "land_use",
+                "op": "is_one_of",
+                "values": [
+                  "Single family"
+                ]
+              }
+            ],
+            "modeled": "yes"
+          }
+        ],
+        "sales": {
+          "window_start": "2021-01-01"
+        }
+      }
+    }
+  ]
+}

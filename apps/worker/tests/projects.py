@@ -27,7 +27,7 @@ def group(name: str, *conditions: dict[str, Any], **changes: Any) -> ModelGroup:
             "id": name.lower(),
             "name": name,
             "color": "#336699",
-            "conditions": conditions,
+            "conditions": list(conditions),
             "linear_variables": LINEAR,
             "ml_variables": MACHINE_LEARNING,
         }

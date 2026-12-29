@@ -257,6 +257,7 @@ schema`):
   strict TypeScript, ESLint and Vitest.
 - `packages/contracts`: the Zod project settings with a version number, the step
   names and job kinds.
+- A saved project can have no model groups yet. A job needs at least one.
 - `pnpm schema:export` writes the JSON Schema that the worker validates against. A
   test fails if the committed file is out of date, and another checks 1.4's
   Pydantic model accepts and refuses the same examples.

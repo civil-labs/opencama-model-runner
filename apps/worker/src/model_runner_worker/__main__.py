@@ -14,7 +14,7 @@ from pathlib import Path
 
 from .pipeline import check_sales, run_models
 from .prepare import prepare
-from .project import ProjectSettings
+from .project import ProjectSettings, read_settings
 from .stages import Progress
 
 
@@ -42,7 +42,7 @@ def main(arguments: list[str] | None = None) -> int:
             outline_points=given.outline_points,
         )
         return 0
-    settings = ProjectSettings.model_validate_json(given.settings.read_text())
+    settings = read_settings(json.loads(given.settings.read_text()))
     seconds = run_pipeline(given.dataset, settings, given.out)
     print(json.dumps(seconds))
     return 0
