@@ -117,3 +117,23 @@ export function choicesProblem(group: ModelGroup, available: ReadonlySet<string>
   }
   return null
 }
+
+/** Why models couldn't be run with the choices of any group, given what its parcels have. */
+export function variablesProblem(
+  groups: readonly ModelGroup[],
+  found: readonly (readonly (Variable & Filled)[])[],
+): string | null {
+  for (const [i, group] of groups.entries()) {
+    if (!group.modeled) continue
+    const variables = found[i]!
+    const problem = choicesProblem(group, new Set(variables.map(({ name }) => name)))
+    if (problem) return problem
+    const blank = variables.find(
+      (v) => group.linear_variables.includes(v.name) && !fitsLinear(v, v),
+    )
+    if (blank) {
+      return `Linear models can't use ${blank.label} for ${group.name}, because it has blanks.`
+    }
+  }
+  return null
+}

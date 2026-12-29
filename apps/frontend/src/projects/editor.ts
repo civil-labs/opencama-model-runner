@@ -3,7 +3,7 @@
  * time, and only when they make sense.
  */
 import type { AppRouter } from '@model-runner/backend/api'
-import { projectSettings, type ProjectSettings } from '@model-runner/contracts'
+import { projectSettings, type ProjectSettings, type Step } from '@model-runner/contracts'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useBlocker, useRouteContext } from '@tanstack/react-router'
 import type { inferRouterOutputs } from '@trpc/server'
@@ -13,7 +13,6 @@ export type Project = inferRouterOutputs<AppRouter>['projects']['get']
 export type DatasetField = Project['dataset']['summary']['fields'][number]
 type Saved = inferRouterOutputs<AppRouter>['projects']['save']
 export type SaleDecision = { choice: 'keep' | 'exclude'; note: string | null }
-export type ConfirmableStep = 'data' | 'groups' | 'sales' | 'evaluate' | 'variables'
 
 /** Typing makes many changes, and they're saved together. */
 const SAVE_AFTER_MS = 300
@@ -85,7 +84,7 @@ export function useProjectEditor(projectId: string) {
     /** Why the changes can't be saved, for the person to fix. */
     problem,
     error: saveError ?? confirming.error ?? deciding.error,
-    confirm: (step: ConfirmableStep) => confirming.mutate({ projectId, settingsVersion, step }),
+    confirm: (step: Step) => confirming.mutate({ projectId, settingsVersion, step }),
     /** Keeps or excludes a sale, or takes that back. */
     decide: (saleId: string, decision: SaleDecision | null) =>
       deciding.mutate({ projectId, settingsVersion, saleId, decision }),

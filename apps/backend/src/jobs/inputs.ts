@@ -18,9 +18,17 @@ export function salesCheckInputs(settings: ProjectSettings, decisions: SaleDecis
     modeled,
     time_adjustment,
   }))
-  const everything = { units, time_zone, valuation_date, neighborhoods, sales, groups, decisions }
-  return createHash('sha256').update(canonical(everything)).digest('hex')
+  return hash({ units, time_zone, valuation_date, neighborhoods, sales, groups, decisions })
 }
+
+/** The same for a run of the models. A property category only says how figures are judged. */
+export function runInputs(settings: ProjectSettings, decisions: SaleDecisions): string {
+  const same = { name: null, color: null, category: null }
+  const groups = settings.groups.map((group) => ({ ...group, ...same }))
+  return hash({ ...settings, groups, decisions })
+}
+
+const hash = (value: unknown) => createHash('sha256').update(canonical(value)).digest('hex')
 
 /** JSON with its keys in order. Postgres's jsonb doesn't keep the order they were saved in. */
 function canonical(value: unknown): string {

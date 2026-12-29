@@ -7,6 +7,7 @@ import type { Session } from '../auth/sessions.ts'
 import type { CivilOs } from '../civil-os/client.ts'
 import { datasetSummary } from '../datasets/summary.ts'
 import { tables, type Database } from '../db/index.ts'
+import { JobRefused } from '../jobs/index.ts'
 import { decisionsOf } from '../projects/store.ts'
 import type { Imported } from '../properties/index.ts'
 
@@ -87,4 +88,20 @@ export async function readyDataset(
   }
   const { folder, legalAsOf, summary } = dataset
   return { folder, legalAsOf, summary: datasetSummary.parse(summary) }
+}
+
+const codes = {
+  not_found: 'NOT_FOUND',
+  already_active: 'CONFLICT',
+  not_ready: 'PRECONDITION_FAILED',
+} as const
+
+/** Tells the caller why a job can't be added or cancelled. */
+export async function refusable<T>(job: Promise<T>): Promise<T> {
+  try {
+    return await job
+  } catch (error) {
+    if (!(error instanceof JobRefused)) throw error
+    throw new TRPCError({ code: codes[error.reason], message: error.message, cause: error })
+  }
 }

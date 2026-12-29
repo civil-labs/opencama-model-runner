@@ -9,10 +9,8 @@ import { TRPCError } from '@trpc/server'
 import { desc, eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { tables } from '../db/index.ts'
-import { lastSalesCheck, salesCheckInputs } from '../jobs/index.ts'
-import type { SaleDecisions } from '../db/schema.ts'
-import type { Imported, Properties } from '../properties/index.ts'
-import { choicesProblem, fitsLinear } from '../properties/variables.ts'
+import { lastSalesCheck, listRuns, runInputs, salesCheckInputs } from '../jobs/index.ts'
+import { variablesProblem } from '../properties/variables.ts'
 import { changedStep, newSettings, problemWith } from '../projects/settings.ts'
 import { changeProject, decisionsOf, projectState } from '../projects/store.ts'
 import { change, readyDataset, signedIn, t } from './procedures.ts'
@@ -26,9 +24,6 @@ const timeZone = z.string().refine((name) => {
     return false
   }
 }, "This isn't a time zone.")
-
-/** The steps that are built. Accepting one says that its result looks right. */
-const confirmable = ['data', 'groups', 'sales', 'evaluate', 'variables'] as const satisfies readonly Step[]
 
 export const projectsRouter = t.router({
   list: signedIn.query(({ ctx }) =>
@@ -114,20 +109,26 @@ export const projectsRouter = t.router({
     }),
 
   confirm: change
-    .input(z.object({ step: z.enum(confirmable) }))
-    .mutation(async ({ ctx: { db, project, properties }, input: { step, settingsVersion } }) => {
+    .input(z.object({ step: z.enum(steps) }))
+    .mutation(async ({ ctx, input: { step, settingsVersion } }) => {
+      const { db, project, properties } = ctx
       const last = await lastSalesCheck(db, project.id)
       const decisions = await decisionsOf(db, project.id)
       const inputs = salesCheckInputs(project.settings, decisions)
       const problem =
         notReady(step, project, last?.inputsHash === inputs) ??
         (step === 'variables'
-          ? await variablesProblem(
-              properties,
-              await readyDataset(db, project.datasetId),
-              project.settings,
-              decisions,
+          ? variablesProblem(
+              project.settings.groups,
+              await properties.variables(
+                await readyDataset(db, project.datasetId),
+                project.settings,
+                decisions,
+              ),
             )
+          : null) ??
+        (step === 'models' || step === 'results'
+          ? runProblem(await listRuns(ctx, project.id), runInputs(project.settings, decisions))
           : null)
       if (problem) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: problem })
       const accepted = new Set([...project.acceptedSteps, step])
@@ -154,31 +155,21 @@ function notReady(
   }
   // Evaluate can be skipped.
   if (step === 'variables') return accepted.includes('sales') ? null : 'Confirm the Sales step first.'
+  if (step === 'models') {
+    return accepted.includes('variables') ? null : 'Confirm the Variables step first.'
+  }
+  if (step === 'results') return accepted.includes('models') ? null : 'Confirm the Models step first.'
   if (!settings.groups.some((group) => group.modeled)) {
     return 'Add at least one group, and choose to model it.'
   }
   return null
 }
 
-/** Why models couldn't be run with the variables that are chosen. */
-async function variablesProblem(
-  properties: Properties,
-  dataset: Imported,
-  settings: ProjectSettings,
-  decisions: SaleDecisions,
-): Promise<string | null> {
-  const byGroup = await properties.variables(dataset, settings, decisions)
-  for (const [i, group] of settings.groups.entries()) {
-    if (!group.modeled) continue
-    const variables = byGroup[i]!
-    const problem = choicesProblem(group, new Set(variables.map(({ name }) => name)))
-    if (problem) return problem
-    const blank = variables.find(
-      (v) => group.linear_variables.includes(v.name) && !fitsLinear(v, v),
-    )
-    if (blank) {
-      return `Linear models can't use ${blank.label} for ${group.name}, because it has blanks.`
-    }
-  }
-  return null
+/** What accepting the models is about: a finished run of the project as it is now. */
+function runProblem(runs: Awaited<ReturnType<typeof listRuns>>, inputs: string): string | null {
+  const isDone = runs.some(
+    (run) =>
+      run.state === 'succeeded' && runInputs(run.settings, run.saleDecisions) === inputs,
+  )
+  return isDone ? null : 'Run the models first. No finished run has the settings as they are now.'
 }

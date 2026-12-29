@@ -17,6 +17,7 @@ import { RouteError } from './components/RouteError.tsx'
 import { DataStep } from './routes/DataStep.tsx'
 import { EvaluateStep } from './routes/EvaluateStep.tsx'
 import { GroupsStep } from './routes/GroupsStep.tsx'
+import { ModelsStep } from './routes/ModelsStep.tsx'
 import { NewProjectPage } from './routes/NewProjectPage.tsx'
 import { NotFound } from './routes/NotFound.tsx'
 import { ProjectLayout } from './routes/ProjectLayout.tsx'
@@ -124,6 +125,9 @@ const stepRoute = createRoute({
     },
     stringify: ({ step }) => ({ step }),
   },
+  /** Which run's results to show. By default, the last finished one's. */
+  validateSearch: ({ run }): { run?: string } =>
+    typeof run === 'string' && UUID.test(run) ? { run } : {},
   component: function ProjectStep() {
     const { step } = stepRoute.useParams()
     if (step === 'data') return <DataStep />
@@ -131,6 +135,7 @@ const stepRoute = createRoute({
     if (step === 'sales') return <SalesStep />
     if (step === 'evaluate') return <EvaluateStep />
     if (step === 'variables') return <VariablesStep />
+    if (step === 'models') return <ModelsStep />
     return <StepPage step={step} />
   },
 })

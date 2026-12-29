@@ -74,6 +74,7 @@ export function withProject(
     'sales.check': () => ({ last: null, job: null }),
     'sales.counts': () => ({ groups: [], noGroup: {} }),
     'sales.list': () => ({ sales: [], next: null }),
+    'runs.list': () => [],
     'sales.map': () => ({ used: [], flagged: [], leftOut: [] }),
     ...others,
   })
