@@ -13,7 +13,7 @@ export type Project = inferRouterOutputs<AppRouter>['projects']['get']
 export type DatasetField = Project['dataset']['summary']['fields'][number]
 type Saved = inferRouterOutputs<AppRouter>['projects']['save']
 export type SaleDecision = { choice: 'keep' | 'exclude'; note: string | null }
-export type ConfirmableStep = 'data' | 'groups' | 'sales'
+export type ConfirmableStep = 'data' | 'groups' | 'sales' | 'evaluate'
 
 /** Typing makes many changes, and they're saved together. */
 const SAVE_AFTER_MS = 300

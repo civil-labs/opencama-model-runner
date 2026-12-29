@@ -25,7 +25,7 @@ const timeZone = z.string().refine((name) => {
 }, "This isn't a time zone.")
 
 /** The steps that are built. Accepting one says that its result looks right. */
-const confirmable = ['data', 'groups', 'sales'] as const satisfies readonly Step[]
+const confirmable = ['data', 'groups', 'sales', 'evaluate'] as const satisfies readonly Step[]
 
 export const projectsRouter = t.router({
   list: signedIn.query(({ ctx }) =>
@@ -135,6 +135,9 @@ function notReady(
   if (step === 'sales') {
     if (!accepted.includes('groups')) return 'Confirm the Model groups step first.'
     return checkIsCurrent ? null : 'Check sales first. The last check is missing or out of date.'
+  }
+  if (step === 'evaluate') {
+    return accepted.includes('sales') ? null : 'Confirm the Sales step first.'
   }
   if (!settings.groups.some((group) => group.modeled)) {
     return 'Add at least one group, and choose to model it.'

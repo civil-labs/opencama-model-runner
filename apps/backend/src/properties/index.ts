@@ -41,6 +41,15 @@ export interface GroupCounts {
   vacantSales: number
 }
 
+export interface Ratio {
+  parcelId: string
+  group: string
+  /** The office's value. */
+  value: number
+  /** Brought to the valuation date, if the group's prices are. */
+  price: number
+}
+
 export interface SaleFilter {
   /** A group's ID, or null for sales in none. */
   group?: string | null | undefined
@@ -345,6 +354,21 @@ export class Properties {
       flagged: ids((row) => row.flagged && !row.used),
       leftOut: ids((row) => !row.flagged && !row.used),
     }
+  }
+
+  /**
+   * The existing values against what parcels sold for, for the sales in a check's ratio
+   * studies, the oldest first.
+   */
+  async ratios({ folder }: Imported, checkFolder: string) {
+    return this.#db.query<Ratio>(`
+      select c.parcel_id as "parcelId", c.model_group as "group",
+        p.existing_value::double as value, c.price_time_adjusted::double as price
+      from ${this.#checked(checkFolder, 'sales')} c
+      join ${this.#file(folder, 'parcels')} p using (parcel_id)
+      join (select distinct sale_id, sold_at from ${this.#file(folder, 'sales')}) s using (sale_id)
+      where c.in_ratio_study and p.existing_value > 0
+      order by s.sold_at, c.sale_id`)
   }
 
   async hasSale({ folder }: Imported, saleId: string): Promise<boolean> {

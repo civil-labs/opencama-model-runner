@@ -1,5 +1,6 @@
 export * from './groups.ts'
 export * from './project-settings.ts'
 export * from './sales.ts'
+export * from './standards.ts'
 export * from './steps.ts'
 export * from './tiles.ts'

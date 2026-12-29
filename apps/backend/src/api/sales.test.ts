@@ -174,6 +174,20 @@ describe('after a check', () => {
   })
 })
 
+it("lists what the existing values' ratio studies were made from", async () => {
+  const ratios = await api().sales.ratios({ projectId: checked, checkId: null })
+  const { evaluate } = (await api().sales.check(await now(checked))).last!
+  for (const [id, study] of Object.entries(evaluate!)) {
+    const mine = ratios.filter(({ group }) => group === id)
+    expect(mine, id).toHaveLength(study.sales)
+    const sorted = mine.map(({ value, price }) => value / price).sort((a, b) => a - b)
+    const middle = (sorted[Math.floor((sorted.length - 1) / 2)]! + sorted[Math.ceil((sorted.length - 1) / 2)]!) / 2
+    expect(study.median!.value).toBeCloseTo(middle, 6)
+  }
+  const { projectId } = await newProject()
+  expect(await api().sales.ratios({ projectId, checkId: null })).toEqual([])
+})
+
 describe('deciding on a sale', () => {
   const decide = async (projectId: string, saleId: string, choice: 'keep' | 'exclude' | null) => {
     const { settingsVersion } = await api().projects.get({ id: projectId })
@@ -228,15 +242,17 @@ describe('deciding on a sale', () => {
 
 it("can't be confirmed until sales have been checked as they are", async () => {
   const { projectId } = await newProject()
-  const confirm = async (step: 'data' | 'groups' | 'sales') => {
+  const confirm = async (step: 'data' | 'groups' | 'sales' | 'evaluate') => {
     const { settingsVersion } = await api().projects.get({ id: projectId })
     return api().projects.confirm({ projectId, settingsVersion, step })
   }
   await confirm('data')
   await confirm('groups')
   expect((await refusal(confirm('sales')))[1]).toContain('Check sales first')
+  expect((await refusal(confirm('evaluate')))[1]).toContain('Sales step first')
   await finishCheck(projectId, { groups: {}, time_index: {}, evaluate: null })
   expect((await confirm('sales')).acceptedSteps).toEqual(['data', 'groups', 'sales'])
+  expect((await confirm('evaluate')).acceptedSteps).toContain('evaluate')
 
   // A note changes no result, but a decision does.
   const [saleId] = worked.keys()

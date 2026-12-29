@@ -91,6 +91,14 @@ export const salesRouter = t.router({
     return properties.soldParcels(dataset, settings, decisions, checkFolder, input)
   }),
 
+  /** What the existing values' ratio studies in the last check were made from. */
+  ratios: ofProject
+    .input(z.object({ checkId: z.uuid().nullable() }))
+    .query(async ({ ctx: { db, properties, dataset }, input }) => {
+      const last = await lastSalesCheck(db, input.projectId)
+      return last ? properties.ratios(dataset, last.folder) : []
+    }),
+
   /** The last check that finished, and the job of the last one that was started. */
   check: ofProject
     .input(z.object({ settingsVersion: z.int() }))
