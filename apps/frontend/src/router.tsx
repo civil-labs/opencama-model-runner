@@ -15,11 +15,13 @@ import { Footer } from './components/Footer.tsx'
 import { Navbar } from './components/Navbar.tsx'
 import { RouteError } from './components/RouteError.tsx'
 import { DataStep } from './routes/DataStep.tsx'
+import { EvaluateStep } from './routes/EvaluateStep.tsx'
 import { GroupsStep } from './routes/GroupsStep.tsx'
 import { NewProjectPage } from './routes/NewProjectPage.tsx'
 import { NotFound } from './routes/NotFound.tsx'
 import { ProjectLayout } from './routes/ProjectLayout.tsx'
 import { ProjectsPage } from './routes/ProjectsPage.tsx'
+import { SalesStep } from './routes/SalesStep.tsx'
 import { StepPage } from './routes/StepPage.tsx'
 import { isStep } from './steps.ts'
 import { spacing } from './theme/tokens.stylex.ts'
@@ -125,6 +127,8 @@ const stepRoute = createRoute({
     const { step } = stepRoute.useParams()
     if (step === 'data') return <DataStep />
     if (step === 'groups') return <GroupsStep />
+    if (step === 'sales') return <SalesStep />
+    if (step === 'evaluate') return <EvaluateStep />
     return <StepPage step={step} />
   },
 })

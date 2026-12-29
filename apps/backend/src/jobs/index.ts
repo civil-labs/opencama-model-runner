@@ -9,10 +9,10 @@ import {
 } from '@model-runner/contracts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/index.ts'
-import { datasets, jobs, projects, runs, saleDecisions, salesChecks } from '../db/schema.ts'
-import type { SaleDecisions } from '../db/schema.ts'
+import { datasets, jobs, projects, runs, salesChecks } from '../db/schema.ts'
 import type { LogAttributes, Logger } from '../logging/logger.ts'
 import { currentTrace, traceparentOf } from '../logging/trace.ts'
+import { decisionsOf } from '../projects/store.ts'
 import { salesCheckInputs } from './inputs.ts'
 import { cancel, defer, giveUp, isActive, isLost, state, type Transaction } from './queue.ts'
 
@@ -187,11 +187,6 @@ async function refuseSecond(tx: Transaction, kind: JobKind, of: ReturnType<typeo
   if (rows.length > 0) throw new JobRefused('already_active', 'This is already queued or running.')
 }
 
-async function decisionsOf(tx: Transaction, projectId: string): Promise<SaleDecisions> {
-  const rows = await tx.select().from(saleDecisions).where(eq(saleDecisions.projectId, projectId))
-  return Object.fromEntries(rows.map(({ saleId, choice }) => [saleId, choice]))
-}
-
 /** The last one that finished. A failed or cancelled check has no result to use. */
 export async function lastSalesCheck(db: Database | Transaction, projectId: string) {
   const [last] = await db
@@ -237,6 +232,20 @@ async function find(db: Database, id: string): Promise<Job | undefined> {
   if (!row) return undefined
   const { stage, message, fraction, ...job } = row
   return { ...job, progress: stage === null ? null : { stage, message: message ?? '', fraction } }
+}
+
+/** The last one of a kind that was added for a project, as it is now. */
+export async function lastJob(
+  services: Services,
+  { kind, projectId }: { kind: JobKind; projectId: string },
+): Promise<Job | undefined> {
+  const [last] = await services.db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.kind, kind), eq(jobs.projectId, projectId)))
+    .orderBy(desc(jobs.createdAt))
+    .limit(1)
+  return last && getJob(services, last.id)
 }
 
 export const isFinished = (state: JobState): boolean =>

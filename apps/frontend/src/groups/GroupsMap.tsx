@@ -1,22 +1,17 @@
 import { NOT_VALUED, UNASSIGNED } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
-import { useQuery } from '@tanstack/react-query'
-import { useRouteContext } from '@tanstack/react-router'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
+import { ProjectMap, useParcel, useParcels } from '../map/ProjectMap.tsx'
 import { NO_COLOR } from '../map/style.ts'
 import { useProject } from '../projects/editor.ts'
 import { colors, spacing } from '../theme/tokens.stylex.ts'
 import { fieldLabel, shownValue } from './labels.ts'
 import type { Preview } from './usePreview.ts'
 
-// It's most of the app's size, and only some steps need it.
-const ParcelMap = lazy(async () => ({ default: (await import('../map/ParcelMap.tsx')).ParcelMap }))
-
 const NOT_VALUED_COLOR = '#4b5563'
 
 const styles = stylex.create({
-  map: { position: 'relative', flexGrow: 1, minHeight: 0 },
   parcel: {
     flexShrink: 0,
     maxHeight: '35%',
@@ -37,19 +32,9 @@ const styles = stylex.create({
 })
 
 export function GroupsMap({ preview }: { preview: Preview | undefined }) {
-  const { trpc } = useRouteContext({ from: '__root__' })
-  const datasetId = useProject().project.dataset.id
-  const about = useQuery(trpc.about.queryOptions())
-  const { data, error } = useQuery(
-    trpc.properties.map.queryOptions({ datasetId }, { staleTime: Infinity }),
-  )
+  const { data } = useParcels()
   const [selected, setSelected] = useState<string | null>(null)
-  const parcel = useQuery(
-    trpc.properties.parcel.queryOptions(
-      { datasetId, parcelId: selected ?? '' },
-      { enabled: selected !== null, staleTime: Infinity },
-    ),
-  )
+  const parcel = useParcel(selected)
 
   const parcelColors = useMemo(() => {
     const byParcel = new Map<string, string>()
@@ -61,31 +46,20 @@ export function GroupsMap({ preview }: { preview: Preview | undefined }) {
     return byParcel
   }, [preview, data])
 
-  if (error) return <ErrorAlert error={error} />
-  if (!data || !about.data) return <p>Loading the map…</p>
-  if (!data.bounds) return <p>No parcel in this dataset has a shape, so there is no map.</p>
   const legend = preview && [
     ...preview.groups.map(({ name, color, parcels }) => ({ label: name, color, count: parcels })),
     { label: 'Unassigned', color: NO_COLOR, count: preview.unassigned.parcels },
     { label: 'No building size', color: NOT_VALUED_COLOR, count: preview.notValued },
   ]
-  const place = selected === null ? undefined : preview?.places[data.parcelIds.indexOf(selected)]
+  const place = selected === null ? undefined : preview?.places[data!.parcelIds.indexOf(selected)]
   return (
     <>
-      <div {...stylex.props(styles.map)}>
-        <Suspense fallback={<p>Loading the map…</p>}>
-          <ParcelMap
-            tilesUrl={`/api/tiles/${datasetId}/{z}/{x}/{y}`}
-            basemapStyleUrl={about.data.basemapStyleUrl}
-            bounds={data.bounds}
-            colors={parcelColors}
-            {...(legend && { legend })}
-            selected={selected}
-            selectedBox={parcel.data?.box ?? undefined}
-            onSelect={setSelected}
-          />
-        </Suspense>
-      </div>
+      <ProjectMap
+        colors={parcelColors}
+        legend={legend}
+        selected={selected}
+        onSelect={setSelected}
+      />
       {parcel.error && <ErrorAlert error={parcel.error} />}
       {parcel.data && (
         <Parcel parcel={parcel.data} group={place === undefined ? '' : placeName(place, preview)} />

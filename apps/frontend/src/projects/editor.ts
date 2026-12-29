@@ -12,7 +12,8 @@ import { createContext, use, useCallback, useEffect, useState } from 'react'
 export type Project = inferRouterOutputs<AppRouter>['projects']['get']
 export type DatasetField = Project['dataset']['summary']['fields'][number]
 type Saved = inferRouterOutputs<AppRouter>['projects']['save']
-export type ConfirmableStep = 'data' | 'groups'
+export type SaleDecision = { choice: 'keep' | 'exclude'; note: string | null }
+export type ConfirmableStep = 'data' | 'groups' | 'sales' | 'evaluate'
 
 /** Typing makes many changes, and they're saved together. */
 const SAVE_AFTER_MS = 300
@@ -40,10 +41,12 @@ export function useProjectEditor(projectId: string) {
   )
   const confirming = useMutation(trpc.projects.confirm.mutationOptions({ onSuccess: keep }))
 
+  const deciding = useMutation(trpc.sales.decide.mutationOptions({ onSuccess: keep }))
+
   const checked = draft && projectSettings.safeParse(draft)
   const problem = checked?.error?.issues[0]?.message ?? null
   const { settingsVersion } = project
-  const busy = saving.isPending || confirming.isPending
+  const busy = saving.isPending || confirming.isPending || deciding.isPending
   const { mutate: save, error: saveError } = saving
   useEffect(() => {
     if (!draft || problem !== null || busy || saveError) return
@@ -81,8 +84,11 @@ export function useProjectEditor(projectId: string) {
     isSaved: !unsaved && !busy,
     /** Why the changes can't be saved, for the person to fix. */
     problem,
-    error: saveError ?? confirming.error,
+    error: saveError ?? confirming.error ?? deciding.error,
     confirm: (step: ConfirmableStep) => confirming.mutate({ projectId, settingsVersion, step }),
+    /** Keeps or excludes a sale, or takes that back. */
+    decide: (saleId: string, decision: SaleDecision | null) =>
+      deciding.mutate({ projectId, settingsVersion, saleId, decision }),
   }
 }
 export type ProjectEditor = ReturnType<typeof useProjectEditor>

@@ -2,6 +2,7 @@ import { defaultWindowStart, type ProjectSettings } from '@model-runner/contract
 import * as stylex from '@stylexjs/stylex'
 import { useQuery } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
+import { DateInput } from '../components/DateInput.tsx'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
 import { table } from '../components/table.ts'
 import { TimeZoneSelect } from '../components/TimeZoneSelect.tsx'
@@ -92,17 +93,9 @@ function Choices() {
       </label>
       <label {...stylex.props(styles.label)}>
         Valuation date
-        {/* Taken when it's finished, since a date is often wrong halfway through typing it. */}
-        <input
-          key={settings.valuation_date}
-          type="date"
-          required
-          defaultValue={settings.valuation_date}
-          onBlur={({ target }) => {
-            const date = target.value
-            if (date === '') target.value = settings.valuation_date
-            else if (date !== settings.valuation_date) edit((s) => withValuationDate(s, date))
-          }}
+        <DateInput
+          value={settings.valuation_date}
+          onChange={(date) => edit((s) => withValuationDate(s, date))}
         />
       </label>
       <label {...stylex.props(styles.label)}>

@@ -1,31 +1,16 @@
 /** Parcels and sales of an imported dataset, for everyone signed in. */
-import { MIN_SALES_TO_MODEL, modelGroup, projectSettings } from '@model-runner/contracts'
+import { MIN_SALES_TO_MODEL, modelGroup } from '@model-runner/contracts'
 import { TRPCError } from '@trpc/server'
-import { eq } from 'drizzle-orm'
 import { z } from 'zod'
-import { tables } from '../db/index.ts'
 import { UnknownField } from '../properties/index.ts'
 import { SUGGEST_FIELDS, suggestGroups } from '../properties/suggest.ts'
-import { readyDataset, signedIn, t } from './procedures.ts'
+import { ofProject, readyDataset, signedIn, t } from './procedures.ts'
 
 const ofDataset = signedIn
   .input(z.object({ datasetId: z.uuid() }))
   .use(async ({ ctx, input, next }) =>
     next({ ctx: { ...ctx, dataset: await readyDataset(ctx.db, input.datasetId) } }),
   )
-
-/** With a project's settings as they're saved. */
-const ofProject = signedIn
-  .input(z.object({ projectId: z.uuid() }))
-  .use(async ({ ctx, input, next }) => {
-    const [project] = await ctx.db
-      .select()
-      .from(tables.projects)
-      .where(eq(tables.projects.id, input.projectId))
-    if (!project) throw new TRPCError({ code: 'NOT_FOUND', message: "This project doesn't exist." })
-    const dataset = await readyDataset(ctx.db, project.datasetId)
-    return next({ ctx: { ...ctx, dataset, settings: projectSettings.parse(project.settings) } })
-  })
 
 export const propertiesRouter = t.router({
   /** How many parcels and sales have each field. */
@@ -62,15 +47,15 @@ export const propertiesRouter = t.router({
    */
   preview: ofProject
     .input(z.object({ settingsVersion: z.int() }))
-    .query(async ({ ctx: { properties, dataset, settings } }) => {
-      const { groups, ...rest } = await properties.preview(dataset, settings)
+    .query(async ({ ctx: { properties, dataset, settings, decisions } }) => {
+      const { groups, ...rest } = await properties.preview(dataset, settings, decisions)
       // With the names and colors that go with these places, whatever the page has by now.
       const named = settings.groups.map(({ id, name, color }, i) => ({ id, name, color, ...groups[i]! }))
       return { ...rest, groups: named }
     }),
 
   /** Groups to start from. Those with too few sales to model start out not modeled. */
-  suggestions: ofProject.query(async ({ ctx: { properties, dataset, settings } }) => {
+  suggestions: ofProject.query(async ({ ctx: { properties, dataset, settings, decisions } }) => {
     const known = SUGGEST_FIELDS.filter((name) => dataset.summary.fields.some((f) => f.name === name))
     const values = await Promise.all(
       known.map(async (name) => {
@@ -80,7 +65,7 @@ export const propertiesRouter = t.router({
       }),
     )
     const groups = suggestGroups(new Map(values)).map((group) => modelGroup.parse(group))
-    const counts = await properties.preview(dataset, { ...settings, groups })
+    const counts = await properties.preview(dataset, { ...settings, groups }, decisions)
     return groups.map((group, i) => ({
       ...group,
       modeled: counts.groups[i]!.improvedSales >= MIN_SALES_TO_MODEL,

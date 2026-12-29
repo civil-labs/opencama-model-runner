@@ -35,7 +35,7 @@ function withRules(...rules: Condition[][]): ProjectSettings {
   return { ...exampleSettings, groups }
 }
 const preview = (...rules: Condition[][]) =>
-  properties.preview({ folder, summary }, withRules(...rules))
+  properties.preview({ folder, summary }, withRules(...rules), {})
 
 describe('grouping', () => {
   it('puts a parcel in the first group it matches, and counts everything once', async () => {
@@ -71,7 +71,7 @@ describe('grouping', () => {
     const field = { ...summary.fields[0]!, name: 'land_use" is null or "land_use' }
     const odd = { ...summary, fields: [field] }
     const asked = withRules([{ field: field.name, op: 'is_blank' }])
-    await expect(properties.preview({ folder, summary: odd }, asked)).rejects.toThrow(/not found/)
+    await expect(properties.preview({ folder, summary: odd }, asked, {})).rejects.toThrow(/not found/)
   })
 
   it('has everything unassigned without groups', async () => {

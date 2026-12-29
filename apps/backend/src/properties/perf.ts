@@ -80,7 +80,7 @@ try {
       const drawn = view.map((tile) =>
         timed(async () => void (bytes += (await properties.tile(dataset.folder, tile)).length)),
       )
-      const previewed = timed(() => properties.preview(dataset, settings))
+      const previewed = timed(() => properties.preview(dataset, settings, {}))
       tiles.push(...(await Promise.all(drawn)))
       previews.push(await previewed)
     }

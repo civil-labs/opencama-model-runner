@@ -1,3 +1,4 @@
+import { projectSettings } from '@model-runner/contracts'
 import { initTRPC, TRPCError } from '@trpc/server'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -6,6 +7,7 @@ import type { Session } from '../auth/sessions.ts'
 import type { CivilOs } from '../civil-os/client.ts'
 import { datasetSummary } from '../datasets/summary.ts'
 import { tables, type Database } from '../db/index.ts'
+import { decisionsOf } from '../projects/store.ts'
 import type { Imported } from '../properties/index.ts'
 
 export interface ApiContext extends Services {
@@ -52,6 +54,26 @@ export const projectOwner = signedIn
       })
     }
     return next({ ctx: { ...ctx, project } })
+  })
+
+/** For changes to its settings or sales: every one says which version it started from. */
+export const change = projectOwner.input(z.object({ settingsVersion: z.int() }))
+
+/** For looking at a project's data, with its settings and sale decisions as they're saved. */
+export const ofProject = signedIn
+  .input(z.object({ projectId: z.uuid() }))
+  .use(async ({ ctx, input, next }) => {
+    const [project] = await ctx.db
+      .select()
+      .from(tables.projects)
+      .where(eq(tables.projects.id, input.projectId))
+    if (!project) throw new TRPCError({ code: 'NOT_FOUND', message: "This project doesn't exist." })
+    const [dataset, decisions] = await Promise.all([
+      readyDataset(ctx.db, project.datasetId),
+      decisionsOf(ctx.db, project.id),
+    ])
+    const settings = projectSettings.parse(project.settings)
+    return next({ ctx: { ...ctx, dataset, settings, decisions } })
   })
 
 /** A dataset that's been imported, which is all that a project can use. */

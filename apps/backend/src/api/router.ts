@@ -2,6 +2,7 @@ import { datasetsRouter } from './datasets.ts'
 import { signedIn, t } from './procedures.ts'
 import { projectsRouter } from './projects.ts'
 import { propertiesRouter } from './properties.ts'
+import { salesRouter } from './sales.ts'
 
 export const appRouter = t.router({
   about: signedIn.query(({ ctx }) => ({
@@ -12,5 +13,6 @@ export const appRouter = t.router({
   datasets: datasetsRouter,
   projects: projectsRouter,
   properties: propertiesRouter,
+  sales: salesRouter,
 })
 export type AppRouter = typeof appRouter

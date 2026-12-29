@@ -9,10 +9,12 @@ import {
   PARCEL_LAYER,
   UNASSIGNED,
   type ProjectSettings,
+  type SaleStatus,
 } from '@model-runner/contracts'
 import type { DatasetSummary } from '../datasets/summary.ts'
+import type { SaleDecisions } from '../db/schema.ts'
 import { column, DuckDB, Parameters, text, type DuckDBOptions } from './duckdb.ts'
-import { fieldOf, groupOf, saleCounts, valueOf } from './rules.ts'
+import { fieldOf, groupOf, saleReason, valueOf } from './rules.ts'
 import { degrees, TILE_BUFFER, TILE_UNITS, tileArea, type Tile } from './tiles.ts'
 
 export { UnknownField } from './rules.ts'
@@ -21,6 +23,7 @@ export { UnknownField } from './rules.ts'
 const PREPARED = 'prepared'
 /** How many of a field's values are listed, the most common first. */
 const VALUES_SHOWN = 500
+const SALES_PER_PAGE = 50
 
 /** An imported dataset: its folder on the volume, and what's in it. */
 export interface Imported {
@@ -36,6 +39,39 @@ export interface GroupCounts {
   /** Sales that count, by the project's sale rules. */
   improvedSales: number
   vacantSales: number
+}
+
+export interface Ratio {
+  parcelId: string
+  group: string
+  /** The office's value. */
+  value: number
+  /** Brought to the valuation date, if the group's prices are. */
+  price: number
+}
+
+export interface SaleFilter {
+  /** A group's ID, or null for sales in none. */
+  group?: string | null | undefined
+  status?: SaleStatus | undefined
+  parcelId?: string | undefined
+}
+
+interface SaleRow {
+  id: string
+  parcelId: string
+  address: string | null
+  /** A date, in the project's time zone. */
+  soldOn: string
+  price: number | null
+  /** From the last check, if the sale was used in it. */
+  adjustedPrice: number | null
+  parcels: number
+  /** Lists, as JSON. */
+  codes: string
+  flags: string
+  place: number
+  status: SaleStatus
 }
 
 export class Properties {
@@ -100,26 +136,20 @@ export class Properties {
    * Which group each parcel lands in: its place in the list, or UNASSIGNED or
    * NOT_VALUED. A sale goes with its parcel.
    */
-  async preview({ folder, summary }: Imported, settings: ProjectSettings) {
-    const { groups, units } = settings
+  async preview(dataset: Imported, settings: ProjectSettings, decisions: SaleDecisions) {
+    const { groups } = settings
     const forParcels = new Parameters()
     const forSales = new Parameters()
-    const grouped = (parameters: Parameters) => `
-      select parcel_id, file_row_number, ${groupOf(groups, units, summary, parameters)} as place
-      from ${this.#file(folder, 'parcels')}`
     const [parcels, sales] = await Promise.all([
       this.#db.query<{ place: number }>(
-        `select place from (${grouped(forParcels)}) order by file_row_number`,
+        `select place from (${this.#grouped(dataset, settings, forParcels)})
+        order by file_row_number`,
         forParcels,
       ),
       this.#db.query<{ place: number; is_vacant: boolean; sales: number }>(
-        `with grouped as (${grouped(forSales)}),
-          counted as (
-            select parcel_id, is_vacant from ${this.#file(folder, 'sales')}
-            where ${saleCounts(settings, forSales)}
-          )
-        select place, is_vacant, count(*)::integer as sales
-        from counted join grouped using (parcel_id) group by all`,
+        `select place, is_vacant, count(*)::integer as sales
+        from (${this.#sales(dataset, settings, decisions, null, forSales)})
+        where reason is null group by all`,
         forSales,
       ),
     ])
@@ -203,8 +233,173 @@ export class Properties {
     return row?.tile?.bytes ?? new Uint8Array()
   }
 
+  /** How many sales each group has with each status, and those in no group at UNASSIGNED. */
+  async salesByStatus(
+    dataset: Imported,
+    settings: ProjectSettings,
+    decisions: SaleDecisions,
+    checkFolder: string | null,
+  ) {
+    const p = new Parameters()
+    return this.#db.query<{ place: number; status: SaleStatus; sales: number }>(
+      `select place, status, count(*)::integer as sales
+      from (${this.#sales(dataset, settings, decisions, checkFolder, p)}) group by all`,
+      p,
+    )
+  }
+
+  #grouped({ folder, summary }: Imported, settings: ProjectSettings, p: Parameters): string {
+    const { groups, units } = settings
+    return `select parcel_id, file_row_number, address, existing_value, size_missing,
+      ${groupOf(groups, units, summary, p)} as place from ${this.#file(folder, 'parcels')}`
+  }
+
+  /**
+   * Every sale once, with its status. A sale goes with its parcel's group, and one of
+   * several parcels with its first's. Flags are the last check's, whatever has changed.
+   */
+  #sales(
+    dataset: Imported,
+    settings: ProjectSettings,
+    decisions: SaleDecisions,
+    checkFolder: string | null,
+    p: Parameters,
+  ): string {
+    const kept = Object.keys(decisions).filter((id) => decisions[id] === 'keep')
+    // Some flags are only remarks. The others leave a sale out, unless it's kept.
+    const flags = checkFolder
+      ? `(select sale_id, list(reason) as flags, bool_or(kept or dropped) as is_flagged
+          from ${this.#checked(checkFolder, 'flags')}
+          where "check" <> 'excluded' group by sale_id)`
+      : `(select null::varchar as sale_id, []::varchar[] as flags, false as is_flagged where false)`
+    const checked = checkFolder
+      ? `(select sale_id, status as checked, price_time_adjusted, in_ratio_study
+          from ${this.#checked(checkFolder, 'sales')})`
+      : `(select null::varchar as sale_id, null::varchar as checked,
+          null::double as price_time_adjusted, false as in_ratio_study where false)`
+    const notKept = kept.length ? `sale_id not in (${p.list(kept)})` : 'true'
+    return `
+      select * replace (greatest(coalesce(place, ${UNASSIGNED}), ${UNASSIGNED}) as place),
+        case when reason is not null then reason
+        when is_flagged and ${notKept} then 'flagged'
+        when place = ${UNASSIGNED} then 'no_group'
+        when checked = 'other' then 'other' else 'used' end as status
+      from (
+        select *, ${saleReason(settings, decisions, p)} as reason
+        from (
+          select s.*, g.place, g.address, g.existing_value, f.flags, f.is_flagged,
+            c.checked, c.price_time_adjusted, c.in_ratio_study
+          from (select distinct on (sale_id) * from ${this.#file(dataset.folder, 'sales')}
+            order by sale_id, file_row_number) s
+          left join (${this.#grouped(dataset, settings, p)}) g using (parcel_id)
+          left join ${flags} f using (sale_id)
+          left join ${checked} c using (sale_id)
+        )
+      )`
+  }
+
+  /** What a page of sales shows, the newest first, and where the next page starts. */
+  async sales(
+    dataset: Imported,
+    settings: ProjectSettings,
+    decisions: SaleDecisions,
+    checkFolder: string | null,
+    filter: SaleFilter,
+    from: number,
+  ) {
+    const p = new Parameters()
+    const rows = await this.#db.query<SaleRow>(
+      `select sale_id as id, parcel_id as "parcelId", address, strftime(
+          sold_at at time zone ${p.add(settings.time_zone)}, '%Y-%m-%d') as "soldOn",
+        price::double as price, price_time_adjusted::double as "adjustedPrice",
+        parcel_count::integer as parcels, to_json(codes)::varchar as codes,
+        to_json(coalesce(flags, []))::varchar as flags,
+        place, status
+      from (${this.#sales(dataset, settings, decisions, checkFolder, p)})
+      where ${matching(filter, settings, p)}
+      order by sold_at desc, sale_id
+      limit ${SALES_PER_PAGE + 1} offset ${p.add(from)}`,
+      p,
+    )
+    return {
+      sales: rows.slice(0, SALES_PER_PAGE).map((row) => ({
+        ...row,
+        codes: JSON.parse(row.codes) as string[],
+        flags: JSON.parse(row.flags) as string[],
+      })),
+      next: rows.length > SALES_PER_PAGE ? from + SALES_PER_PAGE : null,
+    }
+  }
+
+  /** Parcels with sales, once each: with one that's used, else a flagged one, else others. */
+  async soldParcels(
+    dataset: Imported,
+    settings: ProjectSettings,
+    decisions: SaleDecisions,
+    checkFolder: string | null,
+    filter: SaleFilter,
+  ) {
+    const p = new Parameters()
+    const rows = await this.#db.query<{ id: string; used: boolean; flagged: boolean }>(
+      `select parcel_id as id, bool_or(status = 'used') as used,
+        bool_or(status = 'flagged') as flagged
+      from (${this.#sales(dataset, settings, decisions, checkFolder, p)})
+      where ${matching(filter, settings, p)} group by 1 order by 1`,
+      p,
+    )
+    const ids = (wanted: (row: (typeof rows)[number]) => boolean) =>
+      rows.filter(wanted).map(({ id }) => id)
+    return {
+      used: ids((row) => row.used),
+      flagged: ids((row) => row.flagged && !row.used),
+      leftOut: ids((row) => !row.flagged && !row.used),
+    }
+  }
+
+  /**
+   * The existing values against what parcels sold for, for the sales in a check's ratio
+   * studies, the oldest first.
+   */
+  async ratios({ folder }: Imported, checkFolder: string) {
+    return this.#db.query<Ratio>(`
+      select c.parcel_id as "parcelId", c.model_group as "group",
+        p.existing_value::double as value, c.price_time_adjusted::double as price
+      from ${this.#checked(checkFolder, 'sales')} c
+      join ${this.#file(folder, 'parcels')} p using (parcel_id)
+      join (select distinct sale_id, sold_at from ${this.#file(folder, 'sales')}) s using (sale_id)
+      where c.in_ratio_study and p.existing_value > 0
+      order by s.sold_at, c.sale_id`)
+  }
+
+  async hasSale({ folder }: Imported, saleId: string): Promise<boolean> {
+    const p = new Parameters()
+    const found = await this.#db.query(
+      `select 1 from ${this.#file(folder, 'sales')} where sale_id = ${p.add(saleId)} limit 1`,
+      p,
+    )
+    return found.length > 0
+  }
+
+  /** A file that a sales check wrote. */
+  #checked(folder: string, name: 'flags' | 'sales'): string {
+    return `read_parquet(${text(join(this.#volume, folder, `${name}.parquet`))})`
+  }
+
   #file(folder: string, name: 'parcels' | 'sales'): string {
     const path = join(this.#volume, folder, PREPARED, `${name}.parquet`)
     return `read_parquet(${text(path)}, file_row_number = true)`
   }
+}
+
+function matching(filter: SaleFilter, { groups }: ProjectSettings, p: Parameters): string {
+  const { group, status, parcelId } = filter
+  // One that was just removed has no sales.
+  const place = group ? groups.findIndex(({ id }) => id === group) : UNASSIGNED
+  const isGone = Boolean(group) && place < 0
+  return [
+    ...(group === undefined ? [] : [isGone ? 'false' : `place = ${place}`]),
+    ...(status ? [`status = ${p.add(status)}`] : []),
+    ...(parcelId ? [`parcel_id = ${p.add(parcelId)}`] : []),
+    'true',
+  ].join(' and ')
 }
