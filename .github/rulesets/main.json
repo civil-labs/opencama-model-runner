@@ -59,6 +59,10 @@
             "integration_id": 15368
           },
           {
+            "context": "e2e",
+            "integration_id": 15368
+          },
+          {
             "context": "No customer-specific data",
             "integration_id": 15368
           },

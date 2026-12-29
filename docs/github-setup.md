@@ -67,6 +67,13 @@ both.
     --input .github/rulesets/main.json
   ```
 
+- [ ] To apply a later change to the file, such as a new required check:
+
+  ```sh
+  id=$(gh api repos/civil-labs/opencama-model-runner/rulesets --jq '.[] | select(.name == "Main Squash Only").id')
+  gh api -X PUT "repos/civil-labs/opencama-model-runner/rulesets/$id" --input .github/rulesets/main.json
+  ```
+
 It requires a pull request with one approval, allows squash merges only, and
 blocks force pushes and deleting `main`. The repository's owner can bypass it, as
 in Record Keeper. These checks must pass:
@@ -76,6 +83,7 @@ in Record Keeper. These checks must pass:
 | `check` | The TypeScript apps: typecheck, lint, tests, build |
 | `worker` | The Python worker: lint, formatting, types, tests |
 | `image` | Every app's image builds and passes its own `image-test.sh` |
+| `e2e` | A browser goes through the demo as two people, and an OpenTelemetry Collector reads the logs |
 | `No customer-specific data` | No tracked file holds a term from `CUSTOMER_DENYLIST` |
 | `conventional-title` | The PR's title is a conventional commit |
 
