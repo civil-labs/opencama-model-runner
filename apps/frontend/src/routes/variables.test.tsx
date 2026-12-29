@@ -1,7 +1,7 @@
 import type { ProjectSettings } from '@model-runner/contracts'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { withProject } from '../test/backend.ts'
+import { Refusal, withProject } from '../test/backend.ts'
 import { open } from '../test/open.tsx'
 import { exampleProject, PROJECT } from '../test/project.ts'
 import { newGroup } from './GroupsStep.tsx'
@@ -48,6 +48,23 @@ function openVariables(groups = [group('Houses'), group('Shops')], project = {})
 const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
 
 describe('the Variables step', () => {
+  it("can't be confirmed before new groups have their usual variables", async () => {
+    const refuse = () => {
+      throw new Refusal(404, 'Not now')
+    }
+    const groups = [group('Houses')]
+    withProject({ settings: { ...settings, groups } }, { 'properties.variables': refuse })
+    open(`/projects/${PROJECT}/variables`)
+    await screen.findByText(/Not now/)
+    const confirm = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Confirm' })
+    expect(confirm().disabled).toBe(true)
+    cleanup()
+
+    const { lists } = openVariables(groups)
+    await waitFor(() => expect(confirm().disabled).toBe(false))
+    expect(lists()).toEqual([[['size'], ['size', 'beds']]])
+  })
+
   it('starts new groups with the usual variables, and leaves the others alone', async () => {
     const { lists } = openVariables([group('Houses'), group('Shops', { ml_variables: ['size'] })])
     await waitFor(() =>

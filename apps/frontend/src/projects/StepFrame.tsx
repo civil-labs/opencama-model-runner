@@ -26,10 +26,12 @@ interface Props {
   step: Step
   /** Controls that anyone may use, such as for what to look at. */
   before?: ReactNode
+  /** Whether the page has what the step needs, so there's something to confirm. */
+  isReady?: boolean
   children: ReactNode
 }
 
-export function StepFrame({ step, before, children }: Props) {
+export function StepFrame({ step, before, isReady = true, children }: Props) {
   const { project, isSaved, problem, error, confirm } = useProject()
   const accepted = project.acceptedSteps.includes(step)
   const { name, about } = STEPS[step]
@@ -48,7 +50,7 @@ export function StepFrame({ step, before, children }: Props) {
         {children}
         {project.mine && (
           <div {...stylex.props(styles.end)}>
-            <button type="button" disabled={!isSaved || accepted} onClick={() => confirm(step)}>
+            <button type="button" disabled={!isSaved || !isReady || accepted} onClick={() => confirm(step)}>
               {accepted ? 'Confirmed' : 'Confirm'}
             </button>
             <span role="status">

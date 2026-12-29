@@ -4,7 +4,7 @@ import * as stylex from '@stylexjs/stylex'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useRouteContext } from '@tanstack/react-router'
 import type { inferRouterOutputs } from '@trpc/server'
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
 import { table } from '../components/table.ts'
 import { count, percent } from '../format.ts'
@@ -42,7 +42,8 @@ export function VariablesStep() {
 
   // Groups that have no variables yet start with the usual ones, once. Clearing them is a choice.
   const hasStarted = useRef(false)
-  useEffect(() => {
+  // This runs before the page is shown, so nobody can confirm it without them.
+  useLayoutEffect(() => {
     if (!data || isPlaceholderData || !mine || hasStarted.current) return
     hasStarted.current = true
     const start = new Map(data.map((found) => [found.id, usual(found)]))
@@ -72,7 +73,12 @@ export function VariablesStep() {
     </p>
   )
   return (
-    <StepFrame step="variables" before={picker}>
+    <StepFrame
+      step="variables"
+      before={picker}
+      // Until then, new groups don't have their usual variables yet.
+      isReady={data !== undefined && !isPlaceholderData}
+    >
       <p>
         Each group has two lists: one for its linear models, MRA and Multi-MRA, and one for LightGBM,
         which learns by machine. Existing values and sale prices can&apos;t be chosen, because they
