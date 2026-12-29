@@ -7,6 +7,7 @@
 | **Status** | Draft, written at the owner's request. Accepted when merged. |
 | **Repo** | `github.com/civil-labs/opencama-model-runner` |
 | **Depends on** | Authorization through OPA, `docs/opa-authorization/intent.md` ([#2](https://github.com/civil-labs/opencama-model-runner/pull/2)). This isn't built until the app can tell who is an administrator. |
+| **Builds on** | Owners deleting their own projects and runs, `docs/owner-cleanup/intent.md`, which comes first and makes deleting work |
 
 ## Problem
 
@@ -34,10 +35,9 @@ An **Admin** page, for administrators only, where they can:
    everything that goes with it: a project's runs, or the projects that use a dataset.
 3. **Load a dataset from civil-os ahead of time,** or ask civil-os to make a new one, and
    follow its progress. When a modeler starts a project, the dataset is ready.
-4. **Give a project to someone else.** Its runs, sales checks and decisions go with it,
-   and the new owner can carry on where the last one stopped.
-5. **Reassign a run,** once the spec settles what that means (see the
-   [questions](#questions-for-the-spec)).
+4. **Give a project to someone else.** Its runs, sales checks and decisions always go
+   with it, and the new owner can carry on where the last one stopped. Runs aren't
+   reassigned on their own (owner, 2026-12-29).
 
 Each of these is logged with who did it and to what.
 
@@ -54,8 +54,8 @@ Each of these is logged with who did it and to what.
   later. It never leaves a project or run that looks whole but has lost its files.
 - **Nothing in use is deleted.** A job that's running or waiting is cancelled first, or
   the deletion is refused. A dataset can't go while projects use it, unless they go too.
-- **A finished run's results never change.** Reassigning changes who a run belongs to,
-  and not its settings, values or figures.
+- **A finished run never changes.** Reassigning its project leaves its settings, values
+  and figures alone, and the record of who started it.
 - **Deleting here never deletes anything in civil-os.** A dataset can be imported again
   for as long as civil-os keeps it.
 - **Logs hold IDs,** and no names, email addresses or property data, as the prototype's
@@ -79,20 +79,9 @@ Each of these is logged with who did it and to what.
 
 ## Questions for the spec
 
-- **What does reassigning a run mean?** A run belongs to a project, and has no owner of
-  its own, only a record of who started it. Three things it could mean:
-  - it goes with its project when that's reassigned, and nothing more is needed;
-  - it moves to another project, which would have to use the same dataset;
-  - the record of who started it changes, which rewrites history.
-- **Should owners delete their own projects and runs?** That's most of the clearing up,
-  and wouldn't need an administrator. Is it part of this, or sooner and separate?
-- **Is a deletion final?** Or is there a time when it can be undone, during which the
-  files still take up space?
-- **Can some runs not be deleted?** Once runs are registered with civil-os, or stand
-  behind an assessment roll, someone may have to be able to show how a value was made.
-  Records laws may also set how long to keep them.
-- **Old sales checks.** Only a project's latest one is used. Should the older ones go by
-  themselves?
+- **Do an administrator's deletions follow the same rules as an owner's?** The owner
+  cleanup intent asks whether a deletion can be undone, and whether some runs must be
+  kept. An administrator may need to go further, or not.
 - **Loading ahead by itself.** Should new civil-os datasets be loaded without anyone
   asking? There would be no signed-in person whose access could be used, so Model Runner
   would need its own.
@@ -107,6 +96,8 @@ Each of these is logged with who did it and to what.
 ## Out of scope
 
 - The authorization itself, which has its own intent
+- Owners deleting their own projects and runs, which has its own intent too
+- Moving a run from one project to another
 - Changing or deleting anything in civil-os
 - Backing up and restoring data
 - Several people editing one project at the same time
