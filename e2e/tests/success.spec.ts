@@ -107,7 +107,7 @@ test('a modeler values a county, and a colleague sees it and copies it', async (
       timeout: 60_000,
     })
     // Its form is there once the dataset has been imported.
-    await page.getByLabel('Name').fill('Demo county')
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Demo county')
     await page.getByRole('button', { name: 'Create project' }).click()
     await expect(page.getByRole('heading', { name: 'Data', level: 1 })).toBeVisible()
     await confirm(page)
@@ -212,7 +212,7 @@ test('a modeler values a county, and a colleague sees it and copies it', async (
 
   await test.step('and works on a copy', async () => {
     await sam.page.getByText('Duplicate', { exact: true }).click()
-    await sam.page.getByLabel('Name', { exact: true }).fill("Sam's county")
+    await sam.page.getByRole('textbox', { name: 'Name', exact: true }).fill("Sam's county")
     await sam.page.getByRole('button', { name: 'Make a copy' }).click()
     await expect(steps(sam.page).getByText("Sam's county")).toBeVisible()
     await confirm(sam.page)
