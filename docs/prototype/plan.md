@@ -379,9 +379,8 @@ project skips the owner check.
   one, and follow its operation.
 - Files stream to the volume with their size and SHA-256 checked, asking for new
   URLs when they expire, then `import_dataset` is queued.
-- Queueing is passed in as `importDataset`, because `addJob` is in PR 3 and the
-  two are reviewed side by side. Whichever merges second connects them in
-  `main.ts`. Until then a finished download is marked failed, with the reason.
+- Queueing is passed in as `importDataset`, and `main.ts` connects it to PR 3's
+  `addJob`, in a small PR after both.
 - Tests: each fault the stand-in can produce, and that no signed URL or token
   reaches a log or response.
 
