@@ -61,6 +61,12 @@ def test_models_beat_the_offices_values(
     assert houses["ensemble"]["cod"]["value"] < houses["existing"]["cod"]["value"]
 
 
+def test_large_groups_have_enough_sales_for_a_time_index(ran: Path) -> None:
+    groups = json.loads((ran / "out" / "check" / "check.json").read_text())["groups"]
+    assert not groups["houses"]["time_adjustment"]["few_sales"]
+    assert groups["condos"]["time_adjustment"]["few_sales"]
+
+
 def test_contributions_add_up(ran: Path) -> None:
     checks = json.loads((ran / "out" / "run" / "run.json").read_text())["contribution_checks"]
     assert all(m["adds_up"] for group in checks.values() for m in group.values())

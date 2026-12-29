@@ -435,7 +435,15 @@ ones to keep, and `invalid_key_file` the ones to exclude.
 - **Keep** or **Exclude** on any sale, with an optional note. A flagged sale is
   left out unless kept. Keep also overrides the code rule, but not the rules on
   price, several parcels, or partial transfers.
-- **Time adjustment** can be turned off. The step shows each group's index.
+- **Time adjustment** brings older prices to the valuation date. The step shows each
+  group's index. It's on by default, and can be turned off **for each group**. Then
+  that group's prices are used as they are, in its models and its ratio studies.
+- **A warning for few sales:** a group with time adjustment on and fewer than 300 used
+  sales is marked: *"This group has only 28 sales, so its price index may be following
+  noise, and could be off by 10% or more. Check that the
+  index looks reasonable. If it doesn't, turn time adjustment off. Older sales then
+  won't reflect how prices have changed since."* It's a warning only, and doesn't stop
+  the user from confirming the step.
 
 Changing a rule or a decision marks the check **out of date**, until it's run
 again.

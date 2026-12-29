@@ -47,6 +47,8 @@ class ModelGroup(Model):
     linear_variables: list[str] = []
     ml_variables: list[str] = []
     engines: list[Engine] = list(ENGINES)
+    # Whether sale prices are brought to the valuation date.
+    time_adjustment: bool = True
     # Which of the IAAO's ranges the group's ratio studies are judged against.
     category: Literal[
         "residential",
@@ -69,7 +71,6 @@ class SaleRules(Model):
     valid_codes: list[str] = []
     invalid_codes: list[str] = []
     window_start: date
-    time_adjustment: bool = True
 
 
 class ProjectSettings(Model):

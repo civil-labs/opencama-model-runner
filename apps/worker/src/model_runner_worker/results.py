@@ -22,6 +22,9 @@ from .project import Decisions, ModelGroup, ProjectSettings
 from .stages import LOG
 
 CONFIDENCE = 0.90
+# With fewer sales than this, a group's time index was often more than 10% off on synthetic
+# counties with a known trend (finding 21 in docs/prototype/plan.md).
+FEW_SALES_FOR_TIME_INDEX = 300
 EXISTING = "existing"
 # How far a model's contributions may be from its value, as a share of it.
 CONTRIBUTION_TOLERANCE = 0.05
@@ -120,12 +123,17 @@ def collect_check(
             for g in settings.groups
             for mine in [studied[studied["model_group"] == g.id]]
         }
+    used_in = table.loc[table["status"] == "used", "model_group"].value_counts()
     counts = table.assign(model_group=table["model_group"].fillna(""))
     check: Json = {
         "groups": {
             g.id: {
                 "parcels": int((group_of == g.id).sum()),
                 "sales": _counts(counts[counts["model_group"] == g.id]["status"]),
+                "time_adjustment": {
+                    "on": g.time_adjustment,
+                    "few_sales": int(used_in.get(g.id, 0)) < FEW_SALES_FOR_TIME_INDEX,
+                },
                 "changed_since_sale": int(
                     (
                         (counts["model_group"] == g.id)
@@ -195,7 +203,7 @@ def _time_index(folder: Path, settings: ProjectSettings) -> dict[str, list[Json]
     out: dict[str, list[Json]] = {}
     for g in settings.groups:
         path = folder / "out" / "time_adjustment" / g.id / "time_adjustment_schedule.csv"
-        if not path.exists():
+        if not g.time_adjustment or not path.exists():
             continue
         days = pd.read_csv(path, parse_dates=["period"])
         monthly = days.groupby(days["period"].dt.strftime("%Y-%m"))["correction_factor"].mean()

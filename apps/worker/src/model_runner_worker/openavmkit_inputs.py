@@ -29,6 +29,7 @@ from .project import (
 SQFT_PER_SQM = 10.763910416709722
 KEEP_FILE = "in/keep.csv"
 EXCLUDE_FILE = "in/exclude.csv"
+FLAT_INDEX_FILE = "in/flat_index.csv"
 CODES_FILE = "codes.json"
 EXISTING_VALUE = "assr_market_value"
 ENSEMBLE = "ensemble"
@@ -211,6 +212,11 @@ def write_inputs(
         chosen = sorted(s for s, c in decisions.items() if c == choice)
         pd.DataFrame({"key_sale": chosen}, dtype="str").to_csv(folder / path, index=False)
 
+    # Its first and last levels hold for all dates before and after.
+    day = settings.valuation_date
+    flat = pd.DataFrame({"period": [str(settings.sales.window_start), str(day)], "index": 1.0})
+    flat.to_csv(folder / FLAT_INDEX_FILE, index=False)
+
     written = _settings(prepared, settings, codes, universe, sales)
     (inside / "settings.json").write_text(json.dumps(written, indent=2))
     return written
@@ -256,7 +262,14 @@ def _settings(
                 # Its own location and area step fills every blank land area from the shape, which
                 # is wrong for condos that share one. `prepare` has done this already.
                 "enrich": {"basic": {"enabled": False}},
-                "time_adjustment": {"use": settings.sales.time_adjustment},
+                # Its `use: false` still adjusts prices, and only trains models on the others. A
+                # price level that never changes turns a group's adjustment off everywhere.
+                "time_adjustment": {
+                    "use": True,
+                    "from_file": {
+                        g.id: FLAT_INDEX_FILE for g in settings.groups if not g.time_adjustment
+                    },
+                },
             },
         },
         "field_classification": _classification(prepared, settings, location),

@@ -101,6 +101,44 @@ def test_existing_values_are_judged(checked: Path, prepared: Prepared) -> None:
     assert houses["no_existing_value"] == 0
 
 
+def test_groups_with_few_sales_for_a_time_index_are_marked(checked: Path) -> None:
+    check = json.loads((checked / "out" / "check.json").read_text())
+    for name, found in check["groups"].items():
+        assert found["time_adjustment"] == {"on": True, "few_sales": True}, name
+    assert set(check["time_index"]) == set(check["groups"])
+
+
+@pytest.mark.timeout(90)
+def test_time_adjustment_can_be_off_for_one_group(
+    checked: Path, prepared_folder: Path, prepared: Prepared, tmp_path: Path
+) -> None:
+    settings = project(prepared)
+    houses, *others = settings.groups
+    houses = houses.model_copy(update={"time_adjustment": False})
+    check = check_sales(
+        prepared_folder,
+        settings.model_copy(update={"groups": [houses, *others]}),
+        {},
+        tmp_path / "work",
+        tmp_path / "out",
+        lambda _: None,
+        lambda: False,
+    )
+    prices = prepared.sales.drop_duplicates("sale_id").set_index("sale_id")["price"]
+
+    def adjusted(folder: Path, group: str) -> pd.Series:
+        sales = pd.read_parquet(folder / "sales.parquet").set_index("sale_id")
+        mine = sales[(sales["model_group"] == group) & (sales["status"] == "used")]
+        return mine["price_time_adjusted"] / prices.reindex(mine.index)
+
+    assert (adjusted(tmp_path / "out", "houses") == 1).all()
+    assert (adjusted(checked / "out", "houses") != 1).any()
+    vacant = adjusted(tmp_path / "out", "vacant")
+    pd.testing.assert_series_equal(vacant, adjusted(checked / "out", "vacant"))
+    assert not check["groups"]["houses"]["time_adjustment"]["on"]
+    assert "houses" not in check["time_index"]
+
+
 @pytest.mark.timeout(90)
 def test_keeping_a_flagged_sale_puts_it_back(
     checked: Path, prepared_folder: Path, prepared: Prepared, tmp_path: Path

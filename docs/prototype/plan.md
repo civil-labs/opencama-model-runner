@@ -138,8 +138,11 @@ running it in PR 1.
     each sale's fold instead.
 21. **Its time index follows noise in a small group.** With 28 condo sales it brought
     prices to 0.69 of their true level, though the county's trend is a steady 4% a
-    year. Groups with a few hundred sales came within 5%. The Sales step shows each
-    group's index, and PR 7 marks a group with too few sales for one.
+    year. Repeated on random samples of house sales, one index in ten was off by at
+    least 12% to 20% with 30 to 200 sales, and by 7% to 9% with 500. But not adjusting
+    was typically about 9% off, so neither is always safer. The user chooses for each group, with a warning below 300 sales.
+    openavmkit's own `use: false` isn't enough: it still adjusts the prices that ratio
+    studies use. The worker gives a group that's off a flat index instead.
 22. **Two runs on one machine slow each other down many times over,** because each
     process starts a thread for every core and they wait by spinning. The worker gives
     each process one thread. Four runs at once then took 18 to 29 seconds each.
@@ -420,8 +423,9 @@ group for every synthetic parcel.
 ## PR 7: sales and evaluate (`feat/sales-and-evaluate`)
 
 **7.1 Sale rules** (`feat: choose which sales count`): marking codes, the window,
-the five rules, and time adjustment on or off. Test: the backend's counts match
-the worker's for every rule.
+the five rules, and time adjustment on or off for each group, with the spec's
+warning for few sales. Tests: the backend's counts match the worker's for every
+rule; and the warning shows below 300 sales, and not when adjustment is off.
 
 **7.2 Sales review** (`feat: review flagged sales`): the check job, funnel, table
 and map, reasons in plain words, keep and exclude with notes, and the out-of-date
