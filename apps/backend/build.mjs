@@ -4,7 +4,8 @@ import { build } from 'esbuild'
 
 const { dependencies } = JSON.parse(await readFile(new URL('package.json', import.meta.url)))
 await build({
-  entryPoints: ['src/main.ts', 'src/setup.ts'],
+  entryPoints: ['src/main.ts', 'src/setup.ts', 'src/stand-in/main.ts'],
+  outbase: 'src',
   outdir: 'dist',
   bundle: true,
   platform: 'node',
