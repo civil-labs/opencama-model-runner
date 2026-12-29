@@ -4,6 +4,7 @@ import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import type { ApiContext } from './api/procedures.ts'
 import { appRouter } from './api/router.ts'
+import { tileRoutes } from './api/tiles.ts'
 import { IdentityProvider } from './auth/oidc.ts'
 import { authRoutes, checkOrigin, loadSession } from './auth/routes.ts'
 import { Sessions, type Session } from './auth/sessions.ts'
@@ -13,11 +14,13 @@ import type { Database } from './db/index.ts'
 import { FRONTEND, securityHeaders, serveFrontend } from './frontend.ts'
 import { exceptionAttributes, type Logger } from './logging/logger.ts'
 import { HEALTH_PATH, logRequests } from './logging/requests.ts'
+import type { Properties } from './properties/index.ts'
 
 export interface Services {
   config: Config
   db: Database
   logger: Logger
+  properties: Properties
   /** Queues the import of a dataset whose files have arrived. */
   importDataset: (datasetId: string, userId: string) => Promise<void>
 }
@@ -64,6 +67,7 @@ export function createApp(services: Services, frontend = FRONTEND) {
       },
     }),
   )
+  app.route('/api/tiles', tileRoutes(services))
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
   app.route('/', serveFrontend(frontend))
 

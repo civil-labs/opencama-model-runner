@@ -4,7 +4,9 @@ import { z } from 'zod'
 import type { Services } from '../app.ts'
 import type { Session } from '../auth/sessions.ts'
 import type { CivilOs } from '../civil-os/client.ts'
-import { tables } from '../db/index.ts'
+import { datasetSummary } from '../datasets/summary.ts'
+import { tables, type Database } from '../db/index.ts'
+import type { Imported } from '../properties/index.ts'
 
 export interface ApiContext extends Services {
   session: Session | undefined
@@ -51,3 +53,16 @@ export const projectOwner = signedIn
     }
     return next({ ctx: { ...ctx, project } })
   })
+
+/** A dataset that's been imported, which is all that a project can use. */
+export async function readyDataset(
+  db: Database,
+  id: string,
+): Promise<Imported & { legalAsOf: Date }> {
+  const [dataset] = await db.select().from(tables.datasets).where(eq(tables.datasets.id, id))
+  if (dataset?.status !== 'ready') {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: "This dataset isn't ready yet." })
+  }
+  const { folder, legalAsOf, summary } = dataset
+  return { folder, legalAsOf, summary: datasetSummary.parse(summary) }
+}

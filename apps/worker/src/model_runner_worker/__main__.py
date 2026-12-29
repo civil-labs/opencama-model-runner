@@ -5,6 +5,7 @@
 The others run on local files, with no database: for development and tests.
 
 python -m model_runner_worker synthetic <folder> [--parcels 2000] [--seed 1]
+python -m model_runner_worker prepare <dataset> <out>
 python -m model_runner_worker run <dataset> <settings.json> <out>
 """
 
@@ -30,6 +31,9 @@ def main(arguments: list[str] | None = None) -> int:
     make.add_argument("--parcels", type=int, default=2000)
     make.add_argument("--seed", type=int, default=1)
     make.add_argument("--outline-points", type=int, default=5)
+    ready = commands.add_parser("prepare", help="import a dataset")
+    ready.add_argument("dataset", type=Path)
+    ready.add_argument("out", type=Path)
     run = commands.add_parser("run", help="import a dataset, check its sales and run models")
     run.add_argument("dataset", type=Path)
     run.add_argument("settings", type=Path)
@@ -51,6 +55,9 @@ def main(arguments: list[str] | None = None) -> int:
             seed=given.seed,
             outline_points=given.outline_points,
         )
+        return 0
+    if given.command == "prepare":
+        prepare(given.dataset, given.out)
         return 0
     settings = read_settings(json.loads(given.settings.read_text()))
     seconds = run_pipeline(given.dataset, settings, given.out)

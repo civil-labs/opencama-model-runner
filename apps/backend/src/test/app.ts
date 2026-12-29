@@ -1,6 +1,7 @@
 import { readConfig } from '../config.ts'
 import { createApp } from '../app.ts'
 import { createLogger } from '../logging/logger.ts'
+import { Properties } from '../properties/index.ts'
 import type { TestDatabase } from './database.ts'
 
 export const testEnvironment = {
@@ -65,7 +66,8 @@ export function testApp(
   const logger = createLogger(config, (line) => lines.push(line))
   const imported: string[] = []
   const importDataset = (id: string) => Promise.resolve(void imported.push(id))
-  const services = { config, db: database.db, logger, importDataset }
+  const properties = new Properties({ volume: config.VOLUME_PATH })
+  const services = { config, db: database.db, logger, properties, importDataset }
   const app = createApp(services, frontend)
   return { app, services, imported, lines, records: () => lines.map(parseLine) }
 }

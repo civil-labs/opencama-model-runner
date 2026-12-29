@@ -2,6 +2,7 @@
  * The parcel layers. Tiles hold shapes and IDs only. Colors are "feature state",
  * which MapLibre keeps by parcel ID, so new colors don't reload any tiles.
  */
+import { PARCEL_LAYER, TILES_TO_ZOOM } from '@model-runner/contracts'
 import type {
   ExpressionSpecification,
   FilterSpecification,
@@ -11,17 +12,8 @@ import type {
 } from 'maplibre-gl'
 
 export const PARCEL_SOURCE = 'parcels'
-/** The layer inside each tile, and the property with the parcel's ID. */
-export const PARCEL_LAYER = 'parcels'
+/** The property with a parcel's ID. */
 export const PARCEL_ID = 'id'
-
-/**
- * Tiles have outlines from here. Further out, and where a shape is too small to see,
- * they have a point.
- */
-export const OUTLINES_FROM_ZOOM = 14
-/** Closer in than this, MapLibre stretches the last tiles. */
-export const TILES_TO_ZOOM = 16
 
 /** What a parcel with no color of its own gets. */
 export const NO_COLOR = '#9ca3af'

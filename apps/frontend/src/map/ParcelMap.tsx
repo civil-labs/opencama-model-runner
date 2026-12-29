@@ -1,5 +1,6 @@
 /** Parcels on a basemap, colored by parcel ID. Adapted from Record Keeper's map. */
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { PARCEL_LAYER } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
 import { Map as MapLibreMap, setWorkerUrl, type ErrorEvent } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -12,7 +13,6 @@ import { Legend, type LegendEntry } from './Legend.tsx'
 import {
   CLICKABLE,
   EMPTY_STYLE,
-  PARCEL_LAYER,
   PARCEL_SOURCE,
   parcelLayers,
   parcelSource,

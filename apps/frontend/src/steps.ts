@@ -4,7 +4,7 @@ import { steps, type Step } from '@model-runner/contracts'
 export const STEPS: Record<Step, { name: string; about: string }> = {
   data: {
     name: 'Data',
-    about: 'Choose a civil-os dataset, and see what is in it and what is missing.',
+    about: 'See what is in the dataset and what is missing, and choose how to read it.',
   },
   groups: {
     name: 'Model groups',

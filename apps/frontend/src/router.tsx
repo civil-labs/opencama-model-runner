@@ -14,6 +14,9 @@ import type { Api } from './api.ts'
 import { Footer } from './components/Footer.tsx'
 import { Navbar } from './components/Navbar.tsx'
 import { RouteError } from './components/RouteError.tsx'
+import { DataStep } from './routes/DataStep.tsx'
+import { GroupsStep } from './routes/GroupsStep.tsx'
+import { NewProjectPage } from './routes/NewProjectPage.tsx'
 import { NotFound } from './routes/NotFound.tsx'
 import { ProjectLayout } from './routes/ProjectLayout.tsx'
 import { ProjectsPage } from './routes/ProjectsPage.tsx'
@@ -63,7 +66,15 @@ const appRoute = createRoute({
 const projectsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
+  loader: ({ context: { queryClient, trpc } }) =>
+    queryClient.ensureQueryData(trpc.projects.list.queryOptions()),
   component: ProjectsPage,
+})
+
+const newProjectRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'projects/new',
+  component: NewProjectPage,
 })
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -79,8 +90,12 @@ const projectRoute = createRoute({
     },
     stringify: ({ projectId }) => ({ projectId }),
   },
+  loader: ({ context: { queryClient, trpc }, params: { projectId } }) =>
+    queryClient.ensureQueryData(trpc.projects.get.queryOptions({ id: projectId })),
   component: function Project() {
-    return <ProjectLayout projectId={projectRoute.useParams().projectId} />
+    const { projectId } = projectRoute.useParams()
+    // Another project starts afresh.
+    return <ProjectLayout key={projectId} projectId={projectId} />
   },
 })
 
@@ -107,13 +122,17 @@ const stepRoute = createRoute({
     stringify: ({ step }) => ({ step }),
   },
   component: function ProjectStep() {
-    return <StepPage step={stepRoute.useParams().step} />
+    const { step } = stepRoute.useParams()
+    if (step === 'data') return <DataStep />
+    if (step === 'groups') return <GroupsStep />
+    return <StepPage step={step} />
   },
 })
 
 const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     projectsRoute,
+    newProjectRoute,
     projectRoute.addChildren([projectIndexRoute, stepRoute]),
   ]),
 ])

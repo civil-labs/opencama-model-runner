@@ -98,6 +98,13 @@ describe('listing', () => {
     expect(standIn.calls[0]!.traceparent).toContain(traceId)
   })
 
+  it('has the valuations that a new one can carry', async () => {
+    const found = await data<object[]>(await browser.query('datasets.valuations'))
+    expect(found).toEqual([
+      { id: '6d1f5c1e-0000-4000-8000-000000000002', valuedAt: '2026-01-01T00:00:00.000Z' },
+    ])
+  })
+
   it('says so when civil-os does not answer, and logs which call it was', async () => {
     standIn.faults.unavailable = true
     const response = await browser.query('datasets.list')

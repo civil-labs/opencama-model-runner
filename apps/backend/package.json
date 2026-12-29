@@ -10,6 +10,7 @@
     "build": "node build.mjs",
     "typecheck": "tsc",
     "test": "vitest run",
+    "perf:tiles": "node src/properties/perf.ts",
     "db:generate": "drizzle-kit generate",
     "db:setup": "node src/setup.ts"
   },
@@ -38,11 +39,13 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@mapbox/vector-tile": "3.0.0",
     "@testcontainers/postgresql": "12.2.4",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
     "esbuild": "0.28.2",
     "jose": "^6.3.1",
+    "pbf": "5.2.1",
     "testcontainers": "12.2.4"
   }
 }

@@ -34,16 +34,18 @@ Sign in as `alex@example.com` or `sam@example.com`, with the password
 ## Working on it
 
 [mise](https://mise.jdx.dev) installs the right Node, pnpm, Python and uv. The
-backend's tests need Docker.
+backend's tests need Docker, and use the worker's Python packages.
 
 ```sh
 pnpm install
+uv sync --project apps/worker
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
 
 `pnpm --filter @model-runner/frontend dev` serves the frontend at
 <http://localhost:3020>, reloads it as you change it, and passes `/api` to a backend on
-port 4320. Start that backend with `APP_URL=http://localhost:3020`.
+port 4320. Start that backend with `APP_URL=http://localhost:3020`. It needs DuckDB's
+spatial extension: run `node install-spatial.mjs` in `apps/backend` once.
 
 [`apps/worker`](apps/worker/README.md) has its own commands. After changing:
 

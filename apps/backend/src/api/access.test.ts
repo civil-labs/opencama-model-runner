@@ -13,6 +13,7 @@ import { appRouter } from './router.ts'
 const FOR_EVERYONE: Record<string, string> = {
   'datasets.request': 'civil-os applies its own policy to it',
   'datasets.import': 'a dataset is shared by every project that uses it',
+  'projects.create': 'the new project is their own',
 }
 
 interface Definition {

@@ -3,6 +3,7 @@ import {
   InstanceService,
   ModelingDatasetsService,
   OperationsService,
+  ValuationsService,
 } from '@civil-labs/civil-os-api'
 import { Code, ConnectError, createClient, type Interceptor } from '@connectrpc/connect'
 import { createConnectTransport } from '@connectrpc/connect-node'
@@ -29,6 +30,7 @@ export function civilOs({ url, logger, accessToken }: Options) {
     instance: createClient(InstanceService, transport),
     datasets: createClient(ModelingDatasetsService, transport),
     operations: createClient(OperationsService, transport),
+    valuations: createClient(ValuationsService, transport),
   }
 }
 export type CivilOs = ReturnType<typeof civilOs>

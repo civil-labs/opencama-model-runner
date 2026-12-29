@@ -2,6 +2,7 @@
 import { steps } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
 import { Link, Outlet } from '@tanstack/react-router'
+import { ProjectContext, useProjectEditor } from '../projects/editor.ts'
 import { STEPS } from '../steps.ts'
 import { colors, sizes, spacing } from '../theme/tokens.stylex.ts'
 
@@ -23,6 +24,7 @@ const styles = stylex.create({
   },
   step: { marginBlockEnd: spacing.small },
   current: { fontWeight: 'bold' },
+  name: { margin: spacing.medium, fontWeight: 'bold', overflowWrap: 'anywhere' },
   page: {
     minWidth: 0,
     minHeight: 0,
@@ -32,9 +34,12 @@ const styles = stylex.create({
 })
 
 export function ProjectLayout({ projectId }: { projectId: string }) {
+  const editor = useProjectEditor(projectId)
+  const { name, acceptedSteps } = editor.project
   return (
     <div {...stylex.props(styles.grid)}>
       <nav aria-label="Steps" {...stylex.props(styles.steps)}>
+        <p {...stylex.props(styles.name)}>{name}</p>
         <ol {...stylex.props(styles.list)}>
           {steps.map((step) => (
             <li key={step} {...stylex.props(styles.step)}>
@@ -44,12 +49,15 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
                   <span {...stylex.props(isActive && styles.current)}>{STEPS[step].name}</span>
                 )}
               </Link>
+              {acceptedSteps.includes(step) && <span role="img" aria-label="Confirmed"> ✓</span>}
             </li>
           ))}
         </ol>
       </nav>
       <div {...stylex.props(styles.page)}>
-        <Outlet />
+        <ProjectContext value={editor}>
+          <Outlet />
+        </ProjectContext>
       </div>
     </div>
   )

@@ -1,11 +1,8 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createApi } from './api.ts'
-import { createAppRouter } from './router.tsx'
-
-const PROJECT = '0b6b7b1e-0000-4000-8000-00000000abcd'
+import { backend } from './test/backend.ts'
+import { open } from './test/open.tsx'
+import { exampleProject, PROJECT } from './test/project.ts'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -19,21 +16,14 @@ function answer(status: number, body: object) {
   return fetch
 }
 const about = (version = 'dev') =>
-  answer(200, { result: { data: { version, basemapStyleUrl: 'https://tiles.example.com/s.json' } } })
+  backend({
+    about: () => ({ version, basemapStyleUrl: 'https://tiles.example.com/s.json' }),
+    'projects.list': () => [],
+    'projects.get': () => exampleProject,
+    'properties.completeness': () => [],
+  })
 const refuse = (httpStatus: number, message: string) =>
   answer(httpStatus, { error: { message, code: -32000, data: { httpStatus } } })
-
-function open(path: string) {
-  const onSignedOut = vi.fn()
-  const api = createApi(onSignedOut)
-  const router = createAppRouter(api, createMemoryHistory({ initialEntries: [path] }))
-  render(
-    <QueryClientProvider client={api.queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  )
-  return { onSignedOut, router }
-}
 
 describe('the pages', () => {
   it('start with projects', async () => {

@@ -83,7 +83,7 @@ export const datasets = pgTable(
     error: text(),
     // A folder on the volume, relative to its root.
     folder: text().notNull(),
-    // What the worker found: counts, problems, fields, codes.
+    // What the worker found (src/datasets/summary.ts reads it).
     summary: jsonb().$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     readyAt: at(),
