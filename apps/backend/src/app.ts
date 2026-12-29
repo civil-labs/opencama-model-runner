@@ -10,6 +10,7 @@ import { Sessions, type Session } from './auth/sessions.ts'
 import { civilOs } from './civil-os/client.ts'
 import type { Config } from './config.ts'
 import type { Database } from './db/index.ts'
+import { FRONTEND, securityHeaders, serveFrontend } from './frontend.ts'
 import { exceptionAttributes, type Logger } from './logging/logger.ts'
 import { HEALTH_PATH, logRequests } from './logging/requests.ts'
 
@@ -25,12 +26,13 @@ export interface AppEnv {
   Variables: { userId: string | undefined; session: Session | undefined }
 }
 
-export function createApp(services: Services) {
+export function createApp(services: Services, frontend = FRONTEND) {
   const { config, logger } = services
   const idp = new IdentityProvider(config, logger)
   const auth = { config, logger, idp, sessions: new Sessions(services, idp) }
   const app = new Hono<AppEnv>()
 
+  app.use(securityHeaders(config))
   app.use('/api/*', logRequests(logger))
   app.get(HEALTH_PATH, (c) => c.json({ status: 'ok' }))
   app.use('/api/*', checkOrigin(config))
@@ -63,6 +65,7 @@ export function createApp(services: Services) {
     }),
   )
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
+  app.route('/', serveFrontend(frontend))
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse()

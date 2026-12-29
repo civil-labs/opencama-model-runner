@@ -2,6 +2,9 @@
   "name": "@model-runner/backend",
   "private": true,
   "type": "module",
+  "exports": {
+    "./api": "./src/api/router.ts"
+  },
   "scripts": {
     "dev": "node --watch src/main.ts",
     "build": "node build.mjs",

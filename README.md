@@ -17,7 +17,7 @@ it in, then:
 docker compose up --build --wait
 ```
 
-The backend is at <http://localhost:4320>. There's no page there yet.
+It's at <http://localhost:4320>.
 
 ### With a made-up county
 
@@ -40,6 +40,10 @@ backend's tests need Docker.
 pnpm install
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 ```
+
+`pnpm --filter @model-runner/frontend dev` serves the frontend at
+<http://localhost:3020>, reloads it as you change it, and passes `/api` to a backend on
+port 4320. Start that backend with `APP_URL=http://localhost:3020`.
 
 [`apps/worker`](apps/worker/README.md) has its own commands. After changing:
 

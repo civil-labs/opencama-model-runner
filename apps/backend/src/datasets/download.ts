@@ -132,7 +132,7 @@ async function fetchOne(
   const extension = file.name === FileName.MANIFEST ? 'json' : 'parquet'
   const path = join(folder, `${name}.${extension}`)
   try {
-    const body = Readable.fromWeb(response.body)
+    const body = Readable.from(response.body)
     await pipeline(body, check, createWriteStream(path))
   } catch (error) {
     if (error instanceof DownloadFailed) throw error

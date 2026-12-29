@@ -4,7 +4,7 @@
 #   sh apps/backend/image-test.sh IMAGE
 #
 # It sets up the database, starts with a read-only filesystem, answers its health
-# check, stops when told to, and has DuckDB's spatial extension.
+# check, serves the frontend, stops when told to, and has DuckDB's spatial extension.
 set -eu
 
 image=$1
@@ -64,6 +64,26 @@ wait_for "it isn't healthy" healthy
 [ "$(docker exec "$name" id -u)" != 0 ] || fail "it runs as root"
 docker exec "$name" sh -c 'touch /data/x && rm /data/x' || fail "it can't write to the volume"
 if docker exec "$name" sh -c 'touch /app/x' 2>/dev/null; then fail "it can write to /app"; fi
+
+# The page, the script it names, both kinds of 404, and their headers.
+docker exec "$name" node --input-type=module -e '
+  import assert from "node:assert/strict"
+  const get = (path) => fetch(`http://127.0.0.1:4320${path}`)
+  const page = await get("/projects/1/sales")
+  const html = await page.text()
+  assert.equal(page.status, 200)
+  assert.equal(page.headers.get("cache-control"), "no-cache")
+  assert.match(page.headers.get("content-security-policy"), /default-src .none.; script-src .self./)
+  const files = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(([, path]) => path)
+  assert.ok(files.some((f) => f.endsWith(".js")) && files.some((f) => f.endsWith(".css")), html)
+  for (const path of files) {
+    const file = await get(path)
+    assert.equal(file.status, 200, path)
+    assert.match(file.headers.get("cache-control"), /max-age=31536000, immutable/)
+  }
+  assert.equal((await get("/assets/none.js")).status, 404)
+  assert.equal((await get("/api/none")).status, 404)
+' || fail "it doesn't serve the frontend properly"
 
 docker run --rm --network none --read-only "$image" node --input-type=module -e '
   import { DuckDBInstance } from "@duckdb/node-api"

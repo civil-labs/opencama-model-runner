@@ -402,7 +402,9 @@ is adapted.
 **5.3 Serving it** (`feat: serve the frontend from the backend`): the page
 fallback, both 404s, caching and security headers, and the frontend built into the
 backend's image. Tests run against the built image. MapLibre's worker needs its
-own line in the content security policy, checked in a browser.
+own line in the content security policy, checked in a browser. `BASEMAP_ORIGINS`
+lists any hosts the basemap uses besides its style's own, so the policy can allow
+them. Zod runs without its compiled checks in the browser, which need `eval`.
 
 **Checks:** all of them, and a look at each page in a browser.
 
