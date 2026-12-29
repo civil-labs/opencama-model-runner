@@ -47,6 +47,16 @@ class ModelGroup(Model):
     linear_variables: list[str] = []
     ml_variables: list[str] = []
     engines: list[Engine] = list(ENGINES)
+    # Which of the IAAO's ranges the group's ratio studies are judged against.
+    category: Literal[
+        "residential",
+        "residential_homogeneous",
+        "residential_rural",
+        "apartments",
+        "commercial",
+        "vacant",
+        "agricultural",
+    ] = "residential"
 
 
 class Neighborhoods(Model):

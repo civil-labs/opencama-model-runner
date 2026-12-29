@@ -133,6 +133,18 @@ running it in PR 1.
     itself.
 19. **A sale of a retired parcel has nothing to value,** since the parcel isn't in the
     universe. These get their own line in the funnel.
+20. **It cross-validates in five folds,** so every sale gets a value from a model that
+    didn't train on it. There's no separate set of test sales. `sales.parquet` gives
+    each sale's fold instead.
+21. **Its time index follows noise in a small group.** With 28 condo sales it brought
+    prices to 0.69 of their true level, though the county's trend is a steady 4% a
+    year. Groups with a few hundred sales came within 5%. The Sales step shows each
+    group's index, and PR 7 marks a group with too few sales for one.
+22. **Two runs on one machine slow each other down many times over,** because each
+    process starts a thread for every core and they wait by spinning. The worker gives
+    each process one thread. Four runs at once then took 18 to 29 seconds each.
+23. **A group with too few sales is skipped,** and the rest of the run goes on. The run
+    says which group has no values.
 
 ## Reading the spec
 
@@ -211,6 +223,8 @@ the spec needs, this is where we find out.
   and its output goes to `log.txt`.
 - Cancelling asks first, then ends the process group after 10 seconds. A child
   killed for memory gives a plain message.
+- Collects the sales check: each sale's status, flags, time indexes, and the ratio
+  study of existing values.
 - Collects the spec's run files: values, each model's values, sales used,
   contributions with civil-os's names, and `run.json`.
 - Computes the ratio study: median, COD, PRD and PRB with intervals, by group,

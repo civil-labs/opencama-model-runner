@@ -503,7 +503,7 @@ format, so publishing may need a small conversion.
 | `run.json` | The dataset's ID, the settings, sale decisions, and the versions of Model Runner and openavmkit |
 | `predictions.parquet` | Per parcel: `parcel_id`, `model_group`, `market_value` |
 | `model_predictions.parquet` | The same for each model |
-| `sales.parquet` | Per sale used: `sale_id`, `parcel_id`, time-adjusted price, and whether it was for training or testing |
+| `sales.parquet` | Per sale used: `sale_id`, `parcel_id`, model group, time-adjusted price, and the fold it was held out in. openavmkit holds out every sale once |
 | `contributions_sales.parquet` | Per sale, for each model and the ensemble: the dollars each variable adds (SHAP values for LightGBM, the equivalent for the linear models), the base value, the prediction, and how far the sum is from it |
 | `contributions_universe.parquet` | The same for every valued parcel |
 | `openavmkit/settings.json` | The settings file openavmkit was given |
