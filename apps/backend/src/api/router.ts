@@ -2,6 +2,7 @@ import { datasetsRouter } from './datasets.ts'
 import { signedIn, t } from './procedures.ts'
 import { projectsRouter } from './projects.ts'
 import { propertiesRouter } from './properties.ts'
+import { runsRouter } from './runs.ts'
 import { salesRouter } from './sales.ts'
 
 export const appRouter = t.router({
@@ -13,6 +14,7 @@ export const appRouter = t.router({
   datasets: datasetsRouter,
   projects: projectsRouter,
   properties: propertiesRouter,
+  runs: runsRouter,
   sales: salesRouter,
 })
 export type AppRouter = typeof appRouter

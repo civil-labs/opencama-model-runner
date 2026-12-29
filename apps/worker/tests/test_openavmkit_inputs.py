@@ -133,6 +133,9 @@ def test_settings_carry_the_projects_choices(prepared: Prepared, tmp_path: Path)
     assert "land_area_sqft" in models["condos"]["lightgbm"]["ind_vars"]
     assert models["houses"]["mra"]["log"] is False
     assert models["houses"]["lightgbm"]["n_trials"] == 3
+    nowhere = _write(tmp_path, prepared, settings.model_copy(update={"neighborhoods": None}))
+    without = nowhere["modeling"]["models"]["main"]["houses"]
+    assert all("neighborhood" not in m["ind_vars"] for m in without.values())
     scrutiny = written["analysis"]["sales_scrutiny"]
     assert scrutiny["write_flags"]
     assert written["data"]["process"]["enrich"] == {"basic": {"enabled": False}}

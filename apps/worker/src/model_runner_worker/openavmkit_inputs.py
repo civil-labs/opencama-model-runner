@@ -313,14 +313,14 @@ def _settings(
 def _models(group: ModelGroup, settings: ProjectSettings, location: str | None) -> dict[str, Any]:
     # The fallback list, which openavmkit also tests variables from. A field that's blank for the
     # whole group makes that fail, so it's the group's own list, not a standard one.
-    fallback = group.linear_variables or group.ml_variables
-    out: dict[str, Any] = {"default": {"ind_vars": [engine_name(v, settings) for v in fallback]}}
+    # Neighborhoods can be turned off after they were chosen. Then there's nothing to use.
+    linear, ml = (
+        [engine_name(v, settings) for v in chosen if location or v != "neighborhood"]
+        for chosen in (group.linear_variables, group.ml_variables)
+    )
+    out: dict[str, Any] = {"default": {"ind_vars": linear or ml}}
     for e in group.engines:
-        chosen = group.linear_variables if e in LINEAR else group.ml_variables
-        entry: dict[str, Any] = {
-            "model": e,
-            "ind_vars": [engine_name(v, settings) for v in chosen],
-        }
+        entry: dict[str, Any] = {"model": e, "ind_vars": linear if e in LINEAR else ml}
         if e in LINEAR:
             # On log prices its contributions aren't in dollars, and the ensemble can't use them.
             entry["log"] = False

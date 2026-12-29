@@ -14,14 +14,13 @@ import {
   addJob,
   cancelJob,
   isFinished,
-  JobRefused,
   lastJob,
   lastSalesCheck,
   salesCheckInputs,
 } from '../jobs/index.ts'
 import { changeProject } from '../projects/store.ts'
 import { salesCheck } from '../sales/check.ts'
-import { change, ofProject, projectOwner, readyDataset, t } from './procedures.ts'
+import { change, ofProject, projectOwner, readyDataset, refusable, t } from './procedures.ts'
 
 const { saleDecisions } = tables
 type Counts = Partial<Record<SaleStatus, number>>
@@ -176,18 +175,3 @@ export const salesRouter = t.router({
       })
     }),
 })
-
-const codes = {
-  not_found: 'NOT_FOUND',
-  already_active: 'CONFLICT',
-  not_ready: 'PRECONDITION_FAILED',
-} as const
-
-async function refusable<T>(job: Promise<T>): Promise<T> {
-  try {
-    return await job
-  } catch (error) {
-    if (!(error instanceof JobRefused)) throw error
-    throw new TRPCError({ code: codes[error.reason], message: error.message, cause: error })
-  }
-}

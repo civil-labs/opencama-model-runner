@@ -1,10 +1,11 @@
 /** What every step has: what it's for, its controls, and the button that accepts it. */
+import type { Step } from '@model-runner/contracts'
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
 import { ErrorAlert } from '../components/ErrorAlert.tsx'
 import { STEPS } from '../steps.ts'
 import { colors, spacing } from '../theme/tokens.stylex.ts'
-import { useProject, type ConfirmableStep } from './editor.ts'
+import { useProject } from './editor.ts'
 
 const styles = stylex.create({
   controls: { borderWidth: 0, margin: 0, padding: 0, minWidth: 0 },
@@ -21,7 +22,14 @@ const styles = stylex.create({
   },
 })
 
-export function StepFrame({ step, children }: { step: ConfirmableStep; children: ReactNode }) {
+interface Props {
+  step: Step
+  /** Controls that anyone may use, such as for what to look at. */
+  before?: ReactNode
+  children: ReactNode
+}
+
+export function StepFrame({ step, before, children }: Props) {
   const { project, isSaved, problem, error, confirm } = useProject()
   const accepted = project.acceptedSteps.includes(step)
   const { name, about } = STEPS[step]
@@ -35,6 +43,7 @@ export function StepFrame({ step, children }: { step: ConfirmableStep; children:
           it.
         </p>
       )}
+      {before}
       <fieldset disabled={!project.mine} aria-label={name} {...stylex.props(styles.controls)}>
         {children}
         {project.mine && (

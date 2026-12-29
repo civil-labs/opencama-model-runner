@@ -427,6 +427,10 @@ def _parents(columns: list[str], output: _ModelOutput, names: dict[str, str]) ->
         found[column] = column
         if column in names or column in codes:
             continue
+        # A yes or no has a column for yes.
+        if (flag := re.sub("_(True|False)$", "", column)) in names:
+            found[column] = flag
+            continue
         for field, values in codes.items():
             value = column.removeprefix(f"{field}_")
             if value != column and (value in values or re.fullmatch("UNKNOWN|missing", value)):

@@ -1,25 +1,26 @@
 /** With a real check of a synthetic county's sales, which takes a while. It needs uv. */
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ProjectSettings } from '@model-runner/contracts'
-import { TRPCError } from '@trpc/server'
-import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest'
-import type { CivilOs } from '../civil-os/client.ts'
-import { datasetSummary } from '../datasets/summary.ts'
-import { tables } from '../db/index.ts'
 import { DuckDB } from '../properties/duckdb.ts'
-import { testApp } from '../test/app.ts'
+import {
+  addCounty,
+  countyApi,
+  finishCheck,
+  newCountyProject,
+  prepared,
+  refusal,
+  volume,
+  type Api,
+} from '../test/county-project.ts'
 import { python } from '../test/county.ts'
 import { testDatabase, type TestDatabase } from '../test/database.ts'
-import { addUser, setState } from '../test/rows.ts'
-import { appRouter } from './router.ts'
+import { addUser } from '../test/rows.ts'
 
-const county = inject('county')
 const script = fileURLToPath(new URL('../../../worker/tests/checked.py', import.meta.url))
-const checkFolder = `${basename(county)}/check`
+const checkFolder = `${basename(inject('county'))}/check`
 
 let database: TestDatabase
 let owner: string
@@ -29,40 +30,9 @@ let checked: string
 /** What the worker made of each sale. */
 let worked: Map<string, { status: string; group: string | null }>
 
-const as = (id: string) =>
-  appRouter.createCaller({
-    ...testApp(database, { VOLUME_PATH: dirname(county) }).services,
-    civilOs: {} as CivilOs,
-    session: { idHash: 'h', user: { id, name: null, email: null } },
-  })
+let as: (id: string) => Api
 const api = () => as(owner)
-
-async function newProject(): Promise<{ projectId: string; settingsVersion: number }> {
-  const timeZone = 'America/New_York'
-  const { id: projectId } = await api().projects.create({ name: 'P', datasetId, timeZone })
-  const groups = await api().properties.suggestions({ projectId })
-  const { settings, dataset } = await api().projects.get({ id: projectId })
-  const code = (name: string) => dataset.summary.transfer_codes.find((c) => c.name === name)!.id
-  const changed: ProjectSettings = {
-    ...settings,
-    groups,
-    sales: { ...settings.sales, invalid_codes: [code('Family')] },
-  }
-  const saved = await api().projects.save({ projectId, settingsVersion: 1, settings: changed })
-  return { projectId, settingsVersion: saved.settingsVersion }
-}
-
-/** A check that ends as a worker would end it. */
-async function finishCheck(projectId: string, result: Record<string, unknown>) {
-  const { db } = database
-  await api().sales.startCheck({ projectId })
-  const [job] = await db.select().from(tables.jobs).where(eq(tables.jobs.projectId, projectId))
-  await db
-    .update(tables.salesChecks)
-    .set({ folder: checkFolder, result })
-    .where(eq(tables.salesChecks.id, job!.salesCheckId!))
-  await setState(db, job!.id, 'succeeded')
-}
+const newProject = () => newCountyProject(api(), datasetId)
 
 const now = async (projectId: string) => {
   const { settingsVersion } = await api().projects.get({ id: projectId })
@@ -82,42 +52,23 @@ async function allSales(projectId: string) {
   return found
 }
 
-const refusal = async (promise: Promise<unknown>) => {
-  const error = await promise.then(
-    () => expect.fail('it was allowed'),
-    (caught: unknown) => caught as TRPCError,
-  )
-  return [error.code, error.message]
-}
-
 beforeAll(async () => {
   database = await testDatabase()
-  const { db } = database
-  owner = await addUser(db)
-  const written = await readFile(join(county, 'prepared', 'dataset.json'), 'utf8')
-  const summary = datasetSummary.parse(JSON.parse(written))
-  datasetId = randomUUID()
-  await db.insert(tables.datasets).values({
-    id: datasetId,
-    civilOsDatasetId: randomUUID(),
-    legalAsOf: new Date(summary.legal_as_of),
-    salesSince: '2020-01-01',
-    status: 'ready',
-    folder: basename(county),
-    summary,
-  })
+  as = countyApi(database)
+  owner = await addUser(database.db)
+  datasetId = await addCounty(database.db)
   const project = await newProject()
   checked = project.projectId
 
   const { settings } = await api().projects.get({ id: checked })
-  const out = join(dirname(county), checkFolder)
+  const out = join(volume, checkFolder)
   await mkdir(out)
   const [input, choices] = ['settings.json', 'decisions.json'].map((name) => join(out, name))
   await writeFile(input!, JSON.stringify(settings))
   await writeFile(choices!, '{}')
-  await python(script, join(county, 'prepared'), input!, choices!, out)
+  await python(script, prepared, input!, choices!, out)
   const result = JSON.parse(await readFile(join(out, 'check.json'), 'utf8')) as Record<string, unknown>
-  await finishCheck(checked, result)
+  await finishCheck(database.db, api(), checked, result)
 
   const rows = await new DuckDB({ volume: out }).query<{
     id: string
@@ -257,7 +208,7 @@ it("can't be confirmed until sales have been checked as they are", async () => {
   await confirm('groups')
   expect((await refusal(confirm('sales')))[1]).toContain('Check sales first')
   expect((await refusal(confirm('evaluate')))[1]).toContain('Sales step first')
-  await finishCheck(projectId, { groups: {}, time_index: {}, evaluate: null })
+  await finishCheck(database.db, api(), projectId)
   expect((await confirm('sales')).acceptedSteps).toEqual(['data', 'groups', 'sales'])
   expect((await confirm('evaluate')).acceptedSteps).toContain('evaluate')
 

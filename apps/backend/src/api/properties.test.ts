@@ -63,6 +63,38 @@ it('suggests groups that can be saved, and previews them once they are', async (
   expect(parcelIds).toHaveLength(preview.places.length)
 })
 
+it("offers each group what its parcels have, and starts with the usual ones", async () => {
+  const { settingsVersion, settings } = await api.projects.get({ id: projectId })
+  const found = await api.properties.variables({ projectId, settingsVersion })
+  expect(found.map(({ id }) => id)).toEqual(
+    settings.groups.filter((g) => g.modeled).map(({ id }) => id),
+  )
+  const group = (id: string) => found.find((g) => g.id === id)!
+  const variable = (id: string, name: string) =>
+    group(id).variables.find((v) => v.name === name)!
+  expect(group('single_family').usual.linear).toEqual([
+    'bldg_area_sq_m',
+    'land_area_sq_m',
+    'bldg_effective_age_years',
+    'bldg_quality_num',
+    'bldg_condition_num',
+    'bldg_rooms_bed',
+    'bldg_rooms_bath_full',
+    'bldg_rooms_bath_half',
+    'neighborhood',
+  ])
+  // A few parcels have no shape, so nobody knows where they are.
+  expect(group('single_family').usual.ml).toEqual([
+    ...group('single_family').usual.linear,
+    'latitude',
+    'longitude',
+  ])
+  expect(variable('single_family', 'latitude').fitsLinear).toBe(false)
+  // Condos share a shape, so their land has no size.
+  expect(variable('condos_townhomes', 'land_area_sq_m')).toMatchObject({ has: 0, fitsLinear: false })
+  expect(group('condos_townhomes').usual.ml).not.toContain('land_area_sq_m')
+})
+
 it('describes a parcel, without what is blank', async () => {
   const { parcelIds, bounds } = await api.properties.map({ datasetId })
   const [west, south, east, north] = bounds!

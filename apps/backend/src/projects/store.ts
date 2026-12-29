@@ -34,14 +34,15 @@ export async function changeProject(
     })
     .where(and(eq(projects.id, id), eq(projects.settingsVersion, from)))
     .returning(projectState)
-  if (!saved) {
-    throw new TRPCError({
-      code: 'CONFLICT',
-      message: 'This project was changed somewhere else, such as in another tab. Reload the page.',
-    })
-  }
+  if (!saved) throw changedElsewhere()
   return saved
 }
+
+export const changedElsewhere = () =>
+  new TRPCError({
+    code: 'CONFLICT',
+    message: 'This project was changed somewhere else, such as in another tab. Reload the page.',
+  })
 
 export async function decisionsOf(
   db: Database | Transaction,

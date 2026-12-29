@@ -17,12 +17,14 @@ import { RouteError } from './components/RouteError.tsx'
 import { DataStep } from './routes/DataStep.tsx'
 import { EvaluateStep } from './routes/EvaluateStep.tsx'
 import { GroupsStep } from './routes/GroupsStep.tsx'
+import { ModelsStep } from './routes/ModelsStep.tsx'
 import { NewProjectPage } from './routes/NewProjectPage.tsx'
 import { NotFound } from './routes/NotFound.tsx'
 import { ProjectLayout } from './routes/ProjectLayout.tsx'
 import { ProjectsPage } from './routes/ProjectsPage.tsx'
+import { ResultsStep } from './routes/ResultsStep.tsx'
 import { SalesStep } from './routes/SalesStep.tsx'
-import { StepPage } from './routes/StepPage.tsx'
+import { VariablesStep } from './routes/VariablesStep.tsx'
 import { isStep } from './steps.ts'
 import { spacing } from './theme/tokens.stylex.ts'
 
@@ -123,13 +125,19 @@ const stepRoute = createRoute({
     },
     stringify: ({ step }) => ({ step }),
   },
+  /** Which run's results to show. By default, the last finished one's. */
+  validateSearch: ({ run }): { run?: string } =>
+    typeof run === 'string' && UUID.test(run) ? { run } : {},
   component: function ProjectStep() {
     const { step } = stepRoute.useParams()
+    const { run } = stepRoute.useSearch()
     if (step === 'data') return <DataStep />
     if (step === 'groups') return <GroupsStep />
     if (step === 'sales') return <SalesStep />
     if (step === 'evaluate') return <EvaluateStep />
-    return <StepPage step={step} />
+    if (step === 'variables') return <VariablesStep />
+    if (step === 'models') return <ModelsStep />
+    return <ResultsStep runId={run} />
   },
 })
 

@@ -9,14 +9,14 @@ import {
 } from '@model-runner/contracts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/index.ts'
-import { datasets, jobs, projects, runs, salesChecks } from '../db/schema.ts'
+import { datasets, jobs, projects, runs, salesChecks, users } from '../db/schema.ts'
 import type { LogAttributes, Logger } from '../logging/logger.ts'
 import { currentTrace, traceparentOf } from '../logging/trace.ts'
 import { decisionsOf } from '../projects/store.ts'
 import { salesCheckInputs } from './inputs.ts'
 import { cancel, defer, giveUp, isActive, isLost, state, type Transaction } from './queue.ts'
 
-export { salesCheckInputs } from './inputs.ts'
+export { runInputs, salesCheckInputs } from './inputs.ts'
 
 export type NewJob = { userId: string } & (
   | { kind: 'import_dataset'; datasetId: string }
@@ -206,6 +206,31 @@ export async function lastSalesCheck(db: Database | Transaction, projectId: stri
   return last
 }
 
+/** A run whose results can be used, or undefined. */
+export async function finishedRun(db: Database, id: string) {
+  const [run] = await db
+    .select({
+      id: runs.id,
+      projectId: runs.projectId,
+      name: runs.name,
+      startedBy: users.name,
+      settings: runs.settings,
+      saleDecisions: runs.saleDecisions,
+      folder: runs.folder,
+      toolVersions: runs.toolVersions,
+      result: runs.result,
+      createdAt: runs.createdAt,
+      datasetFolder: datasets.folder,
+    })
+    .from(runs)
+    .innerJoin(users, eq(users.id, runs.startedById))
+    .innerJoin(jobs, eq(jobs.runId, runs.id))
+    .innerJoin(datasets, eq(datasets.id, jobs.datasetId))
+    .innerJoin(sql`procrastinate_jobs q`, sql`q.id = ${jobs.queueJobId}`)
+    .where(and(eq(runs.id, id), sql`q.status = 'succeeded'`))
+  return run
+}
+
 const columns = {
   id: jobs.id,
   kind: jobs.kind,
@@ -223,15 +248,46 @@ const columns = {
   finishedAt: jobs.finishedAt,
 }
 
+type Row = Omit<Job, 'progress'> & {
+  stage: string | null
+  message: string | null
+  fraction: number | null
+}
+function withProgress<T extends Row>({ stage, message, fraction, ...job }: T) {
+  return { ...job, progress: stage === null ? null : { stage, message: message ?? '', fraction } }
+}
+
 async function find(db: Database, id: string): Promise<Job | undefined> {
   const [row] = await db
     .select(columns)
     .from(jobs)
     .innerJoin(sql`procrastinate_jobs q`, sql`q.id = ${jobs.queueJobId}`)
     .where(eq(jobs.id, id))
-  if (!row) return undefined
-  const { stage, message, fraction, ...job } = row
-  return { ...job, progress: stage === null ? null : { stage, message: message ?? '', fraction } }
+  return row && withProgress(row)
+}
+
+/** A project's runs with their jobs as they are now, the newest first. */
+export async function listRuns(services: Services, projectId: string) {
+  const read = () =>
+    services.db
+      .select({
+        ...columns,
+        runId: runs.id,
+        name: runs.name,
+        startedBy: users.name,
+        settings: runs.settings,
+        saleDecisions: runs.saleDecisions,
+      })
+      .from(runs)
+      .innerJoin(users, eq(users.id, runs.startedById))
+      .innerJoin(jobs, eq(jobs.runId, runs.id))
+      .innerJoin(sql`procrastinate_jobs q`, sql`q.id = ${jobs.queueJobId}`)
+      .where(eq(runs.projectId, projectId))
+      .orderBy(desc(runs.createdAt))
+  let rows = await read()
+  const isActive = rows.some((row) => !isFinished(row.state))
+  if (isActive && (await failLostJobs(services)).length > 0) rows = await read()
+  return rows.map(withProgress)
 }
 
 /** The last one of a kind that was added for a project, as it is now. */

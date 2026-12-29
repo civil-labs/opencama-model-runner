@@ -36,14 +36,21 @@ interface Row {
   study: RatioStudy
 }
 
-export function RatioTable({ label, rows }: { label: string; rows: readonly Row[] }) {
+interface Props {
+  label: string
+  /** What each row is about. */
+  of?: string
+  rows: readonly Row[]
+}
+
+export function RatioTable({ label, of = 'Group', rows }: Props) {
   return (
     <div {...stylex.props(table.scroll)}>
       <table aria-label={label} {...stylex.props(table.table)}>
         <thead>
           <tr>
             <th scope="col" {...stylex.props(table.cell, table.pinned)}>
-              Group
+              {of}
             </th>
             {figures.map((figure) => (
               <th key={figure} scope="col" {...stylex.props(table.cell, table.number)}>

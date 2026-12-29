@@ -2,6 +2,7 @@
  * Imported parcels and sales, read from their Parquet files with DuckDB. Every query
  * on them is in this folder, so that another database could take DuckDB's place.
  */
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DuckDBBlobValue } from '@duckdb/node-api'
 import {
@@ -15,6 +16,7 @@ import type { DatasetSummary } from '../datasets/summary.ts'
 import type { SaleDecisions } from '../db/schema.ts'
 import { column, DuckDB, Parameters, text, type DuckDBOptions } from './duckdb.ts'
 import { fieldOf, groupOf, saleReason, valueOf } from './rules.ts'
+import { variablesOf, type Variable } from './variables.ts'
 import { degrees, TILE_BUFFER, TILE_UNITS, tileArea, type Tile } from './tiles.ts'
 
 export { UnknownField } from './rules.ts'
@@ -24,6 +26,7 @@ const PREPARED = 'prepared'
 /** How many of a field's values are listed, the most common first. */
 const VALUES_SHOWN = 500
 const SALES_PER_PAGE = 50
+const CSV_COLUMNS = ['parcel_id', 'legacy_id', 'model_group', 'market_value']
 
 /** An imported dataset: its folder on the volume, and what's in it. */
 export interface Imported {
@@ -49,6 +52,10 @@ export interface Ratio {
   /** Brought to the valuation date, if the group's prices are. */
   price: number
 }
+
+/** What to divide a value by, if anything. */
+export const measures = ['total', 'building', 'land'] as const
+export type Measure = (typeof measures)[number]
 
 export interface SaleFilter {
   /** A group's ID, or null for sales in none. */
@@ -110,6 +117,51 @@ export class Properties {
       parcels: share(parcels, index, building),
       sales: share(sales, index, building),
     }))
+  }
+
+  /** How much each group's parcels and used sales have of each variable, in the groups' order. */
+  async variables(dataset: Imported, settings: ProjectSettings, decisions: SaleDecisions) {
+    const variables = variablesOf(dataset.summary, settings)
+    const forParcels = new Parameters()
+    const forSales = new Parameters()
+    // A vacant parcel has no building to know about.
+    const counted = ({ building }: Variable) => (building ? 'not is_vacant' : 'true')
+    const about = variables.map(
+      (v, i) => `count_if(${counted(v)})::integer as "of${i}",
+        count_if(${counted(v)} and ${column(v.column)} is not null)::integer as "has${i}",
+        count(distinct ${column(v.column)}) filter (${counted(v)})::integer as "values${i}"`,
+    )
+    const blank = variables.map(
+      (v, i) =>
+        `count_if(${counted(v)} and ${column(v.column)} is null)::integer as "blankSales${i}"`,
+    )
+    type Row = Record<string, number> & { place: number }
+    const [parcels, sales] = await Promise.all([
+      this.#db.query<Row>(
+        `select place, ${about.join(', ')}
+        from (select *, ${groupOf(settings.groups, settings.units, dataset.summary, forParcels)}
+            as place from ${this.#file(dataset.folder, 'parcels')})
+        group by place`,
+        forParcels,
+      ),
+      this.#db.query<Row>(
+        `select place, ${blank.join(', ')}
+        from (${this.#sales(dataset, settings, decisions, null, forSales)})
+        where reason is null group by place`,
+        forSales,
+      ),
+    ])
+    return settings.groups.map((_, place) => {
+      const rows = [parcels, sales].map((all) => all.find((row) => row.place === place))
+      const count = (name: string) => rows.reduce((sum, row) => sum + (row?.[name] ?? 0), 0)
+      return variables.map((variable, i) => ({
+        ...variable,
+        has: count(`has${i}`),
+        of: count(`of${i}`),
+        values: count(`values${i}`),
+        blankSales: count(`blankSales${i}`),
+      }))
+    })
   }
 
   /** A field's values, with how many parcels have each. */
@@ -371,6 +423,92 @@ export class Properties {
       order by s.sold_at, c.sale_id`)
   }
 
+  /**
+   * A run's values, or values for each square meter, in the order of `parcelIds`. One is
+   * null if the run gave the parcel no value, or nobody knows its size.
+   */
+  async runValues(
+    { folder }: Imported,
+    runFolder: string,
+    settings: ProjectSettings,
+    measure: Measure,
+  ) {
+    const by = {
+      total: '1',
+      building: 'nullif(p.bldg_area_sq_m, 0)',
+      land: 'nullif(p.land_area_sq_m, 0)',
+    }[measure]
+    const p = new Parameters()
+    const ids = settings.groups.map(({ id }) => id)
+    const place = ids.length
+      ? `coalesce(list_position([${p.list(ids)}], v.model_group), 0) - 1`
+      : `${UNASSIGNED}`
+    const rows = await this.#db.query<{ place: number; value: number | null }>(
+      `select (${place})::integer as place, round((v.market_value / ${by})::double, 2) as value
+      from ${this.#file(folder, 'parcels')} p
+      left join ${this.#ran(runFolder, 'predictions')} v using (parcel_id)
+      order by p.file_row_number`,
+      p,
+    )
+    return { places: rows.map((row) => row.place), values: rows.map((row) => row.value) }
+  }
+
+  /** What a run made of a parcel: each model's value, and its sales, the newest first. */
+  async runParcel(
+    { folder }: Imported,
+    runFolder: string,
+    { time_zone: timeZone }: ProjectSettings,
+    id: string,
+  ) {
+    const [ofModels, ofSales, ofParcel] = [new Parameters(), new Parameters(), new Parameters()]
+    const [models, sales, [parcel]] = await Promise.all([
+      this.#db.query<{ group: string; model: string; value: number }>(
+        `select model_group as "group", model, market_value::double as value
+        from ${this.#ran(runFolder, 'model_predictions')} where parcel_id = ${ofModels.add(id)}`,
+        ofModels,
+      ),
+      this.#db.query<{ soldOn: string; price: number | null; adjustedPrice: number | null }>(
+        `select strftime(s.sold_at at time zone ${ofSales.add(timeZone)}, '%Y-%m-%d') as "soldOn",
+          s.price::double as price, r.price_time_adjusted::double as "adjustedPrice"
+        from ${this.#file(folder, 'sales')} s
+        left join ${this.#ran(runFolder, 'sales')} r using (sale_id)
+        where s.parcel_id = ${ofSales.add(id)} order by s.sold_at desc, s.sale_id`,
+        ofSales,
+      ),
+      this.#db.query<{ existing: number | null }>(
+        `select existing_value::double as existing from ${this.#file(folder, 'parcels')}
+        where parcel_id = ${ofParcel.add(id)}`,
+        ofParcel,
+      ),
+    ])
+    return {
+      group: models[0]?.group ?? null,
+      models: models.map(({ model, value }) => ({ model, value })),
+      existing: parcel?.existing ?? null,
+      sales,
+    }
+  }
+
+  /** A run's values as CSV, with the office's own numbers for its parcels. */
+  async runCsv(folder: string, runFolder: string): Promise<string> {
+    const rows = await this.#db.query<Record<string, string | number | null>>(`
+      select v.parcel_id, p.legacy_id, v.model_group, round(v.market_value::double, 2) as market_value
+      from ${this.#ran(runFolder, 'predictions')} v
+      left join ${this.#file(folder, 'parcels')} p using (parcel_id)
+      order by p.legacy_id, v.parcel_id`)
+    const cell = (value: string | number | null) => {
+      const content = String(value ?? '')
+      return /[",\r\n]/.test(content) ? `"${content.replaceAll('"', '""')}"` : content
+    }
+    const lines = rows.map((row) => CSV_COLUMNS.map((name) => cell(row[name] ?? null)).join(','))
+    return [CSV_COLUMNS.join(','), ...lines, ''].join('\r\n')
+  }
+
+  /** A run's values, as the file that the worker wrote. */
+  runParquet(runFolder: string): Promise<Buffer> {
+    return readFile(join(this.#volume, runFolder, 'predictions.parquet'))
+  }
+
   async hasSale({ folder }: Imported, saleId: string): Promise<boolean> {
     const p = new Parameters()
     const found = await this.#db.query(
@@ -382,6 +520,11 @@ export class Properties {
 
   /** A file that a sales check wrote. */
   #checked(folder: string, name: 'flags' | 'sales'): string {
+    return `read_parquet(${text(join(this.#volume, folder, `${name}.parquet`))})`
+  }
+
+  /** A file that a run wrote. */
+  #ran(folder: string, name: 'predictions' | 'model_predictions' | 'sales'): string {
     return `read_parquet(${text(join(this.#volume, folder, `${name}.parquet`))})`
   }
 
