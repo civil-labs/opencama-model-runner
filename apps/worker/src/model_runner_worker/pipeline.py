@@ -1,5 +1,7 @@
-"""The two jobs that use openavmkit: checking sales, and running models."""
+"""What each kind of job does, on files alone."""
 
+import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -9,10 +11,20 @@ from .prepare import Prepared
 from .project import Decisions, ProjectSettings
 from .results import collect_check, collect_run
 from .sale_rules import left_out, used_sales
-from .stages import Progress, run_stages
+from .stages import IMPORT, Progress, run_stages
 
 OnProgress = Callable[[Progress], None]
 Cancelled = Callable[[], bool]
+
+
+def import_dataset(
+    dataset: Path, work: Path, out: Path, on_progress: OnProgress, cancelled: Cancelled
+) -> dict[str, Any]:
+    """Write the prepared files. Returns what the Data step shows."""
+    command = [sys.executable, "-m", "model_runner_worker.child", IMPORT, str(dataset), str(out)]
+    # Stopping partway does no harm: only `out` is written.
+    run_stages(work, [], on_progress, cancelled, command=command, grace_seconds=0)
+    return json.loads((out / "dataset.json").read_text())
 
 
 def check_sales(

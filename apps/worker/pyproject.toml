@@ -27,6 +27,7 @@ dev = [
     "pytest",
     "pytest-timeout",
     "ruff",
+    "testcontainers[postgres]>=4.16.0",
     "types-jsonschema>=4.26.0.20261224",
 ]
 

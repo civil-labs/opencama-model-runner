@@ -25,6 +25,8 @@ GRACE_SECONDS = 10.0
 _POLL_SECONDS = 0.25
 CANCELLED_EXIT = 3
 FAILED_EXIT = 4
+# The child's first argument, to import a dataset instead of running openavmkit.
+IMPORT = "import"
 
 OUT_OF_MEMORY = (
     "It ran out of memory. Try fewer variables or models, or ask for a worker with more memory."
@@ -49,7 +51,7 @@ class RunCancelled(Exception):
 
 
 class RunFailed(Exception):
-    """openavmkit stopped with an error. The text is for the user, and can quote their data."""
+    """The work stopped with an error. The text is for the user, and can quote their data."""
 
 
 def run_stages(
@@ -64,7 +66,8 @@ def run_stages(
     """Run stages in `folder`, adding what they print to its log.txt.
 
     `cancelled` is called several times a second. When it says so, the child is asked to stop,
-    and its whole process group is killed after `grace_seconds`. `command` is for tests.
+    and its whole process group is killed after `grace_seconds`. `command` replaces the one
+    that runs openavmkit.
     """
     command = command or [sys.executable, "-m", "model_runner_worker.child", str(folder), *stages]
     reader, writer = os.pipe()
@@ -158,7 +161,7 @@ def _explain(code: int, error: str | None) -> str:
     if code in (-signal.SIGKILL, 128 + signal.SIGKILL):
         return OUT_OF_MEMORY
     if error is None:
-        return f"openavmkit stopped without saying why (code {code}). Its log may say more."
+        return f"It stopped without saying why (code {code}). Its log may say more."
     if any(sign in error for sign in _MEMORY_SIGNS):
         return OUT_OF_MEMORY
     return error
