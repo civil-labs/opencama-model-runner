@@ -27,8 +27,8 @@ expect "workspace only" 'node=true worker=false services=[]'
 touch "$work/apps/worker/pyproject.toml" "$work/apps/worker/Dockerfile"
 expect "worker with an image" 'node=true worker=true services=["worker"]'
 
-touch "$work/apps/frontend/Dockerfile" "$work/apps/backend/Dockerfile"
-expect "everything" 'node=true worker=true services=["frontend","backend","worker"]'
+touch "$work/apps/backend/Dockerfile"
+expect "everything" 'node=true worker=true services=["backend","worker"]'
 
 if [ "$failed" -ne 0 ]; then
   exit 1

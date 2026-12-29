@@ -1,7 +1,7 @@
 name: CI
 
 # Adapted from opencama-record-keeper's ci.yml, for a pnpm workspace, a Python
-# worker and three images. docs/github-setup.md lists the checks main requires.
+# worker and two images. docs/github-setup.md lists the checks main requires.
 on:
   pull_request:
   push:

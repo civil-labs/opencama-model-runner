@@ -89,7 +89,7 @@ in Record Keeper. These checks must pass:
 ## 5. GitHub Container Registry
 
 The first `main` run of `images.yml` with a Dockerfile creates
-`ghcr.io/civil-labs/opencama-model-runner/{frontend,backend,worker}`. For each
+`ghcr.io/civil-labs/opencama-model-runner/{backend,worker}`. For each
 package, in its **Package settings**:
 
 - [ ] Set the visibility to **public**, so deployments can pull it anonymously.

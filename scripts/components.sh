@@ -16,7 +16,7 @@ root=${1:-.}
 exists() { if [ -f "$root/$1" ]; then echo true; else echo false; fi; }
 
 services=
-for service in frontend backend worker; do
+for service in backend worker; do
   if [ -f "$root/apps/$service/Dockerfile" ]; then
     services="$services${services:+,}\"$service\""
   fi
