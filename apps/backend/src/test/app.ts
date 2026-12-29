@@ -54,10 +54,14 @@ export function parseLine(line: string): LoggedRecord {
   }
 }
 
-export function testApp(database: TestDatabase, environment: Record<string, string> = {}) {
+export function testApp(
+  database: TestDatabase,
+  environment: Record<string, string> = {},
+  frontend?: string,
+) {
   const lines: string[] = []
   const config = readConfig({ ...testEnvironment, ...environment })
   const logger = createLogger(config, (line) => lines.push(line))
   const services = { config, db: database.db, logger }
-  return { app: createApp(services), services, lines, records: () => lines.map(parseLine) }
+  return { app: createApp(services, frontend), services, lines, records: () => lines.map(parseLine) }
 }

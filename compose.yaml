@@ -57,6 +57,7 @@ services:
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?see .env.example}
       OIDC_SCOPE: ${OIDC_SCOPE:-}
       BASEMAP_STYLE_URL: ${BASEMAP_STYLE_URL:-https://tiles.openfreemap.org/styles/positron}
+      BASEMAP_ORIGINS: ${BASEMAP_ORIGINS:-}
     ports:
       - 127.0.0.1:${BACKEND_PORT:-4320}:4320
     # A civil-os running on this machine is at http://host.docker.internal:PORT.

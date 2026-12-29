@@ -32,6 +32,13 @@ const config = logging.extend({
   OIDC_CLIENT_SECRET: setting,
   OIDC_SCOPE: setting.default('openid profile email offline_access'),
   BASEMAP_STYLE_URL: url,
+  // Other places its tiles, fonts and icons come from, separated by commas. Browsers
+  // are told to allow only these and the style's own.
+  BASEMAP_ORIGINS: z
+    .string()
+    .default('')
+    .transform((value) => value.split(',').filter((part) => part.trim()))
+    .pipe(z.array(z.string().trim().pipe(url).transform((value) => new URL(value).origin))),
 })
 export type Config = z.infer<typeof config>
 

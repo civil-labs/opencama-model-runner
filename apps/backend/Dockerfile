@@ -1,18 +1,20 @@
 # syntax=docker/dockerfile:1
-# The Hono server. Build it from the repository's root.
+# The Hono server, with the frontend that it serves. Build it from the repository's root.
 
 # The Node version in mise.toml. Not Alpine: DuckDB needs glibc.
 FROM node:22.23.4-trixie-slim AS build
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /repo
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/
 COPY apps/backend/package.json apps/backend/
+COPY apps/frontend/package.json apps/frontend/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 COPY packages packages
 COPY apps/backend apps/backend
-RUN pnpm --filter @model-runner/backend build
+COPY apps/frontend apps/frontend
+RUN pnpm --filter @model-runner/backend --filter @model-runner/frontend build
 # Only what runs: the packages, without the ones for development.
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter @model-runner/backend deploy --prod --legacy /app
@@ -34,6 +36,7 @@ COPY --from=build /duckdb /duckdb
 COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/package.json package.json
 COPY --from=build /repo/apps/backend/dist dist
+COPY --from=build /repo/apps/frontend/dist public
 COPY --from=build /repo/apps/backend/migrations migrations
 COPY --from=build /repo/apps/backend/src/db/roles.sql src/db/roles.sql
 USER 10001:10001

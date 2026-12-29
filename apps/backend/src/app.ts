@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception'
 import { appRouter, type ApiContext } from './api/router.ts'
 import type { Config } from './config.ts'
 import type { Database } from './db/index.ts'
+import { FRONTEND, securityHeaders, serveFrontend } from './frontend.ts'
 import { exceptionAttributes, type Logger } from './logging/logger.ts'
 import { HEALTH_PATH, logRequests } from './logging/requests.ts'
 
@@ -17,10 +18,11 @@ export interface AppEnv {
   Variables: { userId: string | undefined }
 }
 
-export function createApp(services: Services) {
-  const { logger } = services
+export function createApp(services: Services, frontend = FRONTEND) {
+  const { config, logger } = services
   const app = new Hono<AppEnv>()
 
+  app.use(securityHeaders(config))
   app.use('/api/*', logRequests(logger))
   app.get(HEALTH_PATH, (c) => c.json({ status: 'ok' }))
   app.use(
@@ -40,6 +42,7 @@ export function createApp(services: Services) {
     }),
   )
   app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
+  app.route('/', serveFrontend(frontend))
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse()

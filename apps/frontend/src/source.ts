@@ -6,8 +6,8 @@ export const OPENAVMKIT_URL = `https://github.com/larsiusprime/openavmkit/tree/$
 
 const REPO = 'https://github.com/civil-labs/opencama-model-runner'
 
-/** Images are built with their commit as the version: sha-<commit>. */
+/** Images are built with their commit as the version: sha-<commit>. This repo's are SHA-256, so 64 long. */
 export function sourceUrl(version: string | undefined): string {
-  const commit = /^sha-([0-9a-f]{40})$/.exec(version ?? '')?.[1]
+  const commit = /^sha-([0-9a-f]{40}|[0-9a-f]{64})$/.exec(version ?? '')?.[1]
   return commit ? `${REPO}/tree/${commit}` : REPO
 }

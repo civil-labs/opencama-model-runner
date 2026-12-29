@@ -1,3 +1,5 @@
+// First, because Zod reads it as soon as anything makes a schema.
+import './zod.ts'
 import './stylex.css'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from '@tanstack/react-router'

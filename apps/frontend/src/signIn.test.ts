@@ -55,8 +55,9 @@ describe('source links', () => {
   })
 
   it("have Model Runner's own commit, when it's known", () => {
-    const commit = '0123456789abcdef0123456789abcdef01234567'
-    expect(sourceUrl(`sha-${commit}`)).toMatch(new RegExp(`/tree/${commit}$`))
+    for (const commit of ['a'.repeat(40), 'b'.repeat(64)]) {
+      expect(sourceUrl(`sha-${commit}`)).toMatch(new RegExp(`/tree/${commit}$`))
+    }
     expect(sourceUrl('dev')).not.toContain('/tree/')
     expect(sourceUrl(undefined)).not.toContain('/tree/')
   })
