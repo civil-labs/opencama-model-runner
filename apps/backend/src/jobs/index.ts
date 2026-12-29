@@ -9,10 +9,10 @@ import {
 } from '@model-runner/contracts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import type { Database } from '../db/index.ts'
-import { datasets, jobs, projects, runs, saleDecisions, salesChecks } from '../db/schema.ts'
-import type { SaleDecisions } from '../db/schema.ts'
+import { datasets, jobs, projects, runs, salesChecks } from '../db/schema.ts'
 import type { LogAttributes, Logger } from '../logging/logger.ts'
 import { currentTrace, traceparentOf } from '../logging/trace.ts'
+import { decisionsOf } from '../projects/store.ts'
 import { salesCheckInputs } from './inputs.ts'
 import { cancel, defer, giveUp, isActive, isLost, state, type Transaction } from './queue.ts'
 
@@ -185,11 +185,6 @@ async function refuseSecond(tx: Transaction, kind: JobKind, of: ReturnType<typeo
     where ${jobs.kind} = ${kind} and ${of} and ${isActive(sql`q`)}
     limit 1`)
   if (rows.length > 0) throw new JobRefused('already_active', 'This is already queued or running.')
-}
-
-async function decisionsOf(tx: Transaction, projectId: string): Promise<SaleDecisions> {
-  const rows = await tx.select().from(saleDecisions).where(eq(saleDecisions.projectId, projectId))
-  return Object.fromEntries(rows.map(({ saleId, choice }) => [saleId, choice]))
 }
 
 /** The last one that finished. A failed or cancelled check has no result to use. */

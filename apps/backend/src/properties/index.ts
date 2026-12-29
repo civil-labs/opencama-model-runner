@@ -9,10 +9,12 @@ import {
   PARCEL_LAYER,
   UNASSIGNED,
   type ProjectSettings,
+  type SaleStatus,
 } from '@model-runner/contracts'
 import type { DatasetSummary } from '../datasets/summary.ts'
+import type { SaleDecisions } from '../db/schema.ts'
 import { column, DuckDB, Parameters, text, type DuckDBOptions } from './duckdb.ts'
-import { fieldOf, groupOf, saleCounts, valueOf } from './rules.ts'
+import { fieldOf, groupOf, saleReason, valueOf } from './rules.ts'
 import { degrees, TILE_BUFFER, TILE_UNITS, tileArea, type Tile } from './tiles.ts'
 
 export { UnknownField } from './rules.ts'
@@ -100,26 +102,20 @@ export class Properties {
    * Which group each parcel lands in: its place in the list, or UNASSIGNED or
    * NOT_VALUED. A sale goes with its parcel.
    */
-  async preview({ folder, summary }: Imported, settings: ProjectSettings) {
-    const { groups, units } = settings
+  async preview(dataset: Imported, settings: ProjectSettings, decisions: SaleDecisions) {
+    const { groups } = settings
     const forParcels = new Parameters()
     const forSales = new Parameters()
-    const grouped = (parameters: Parameters) => `
-      select parcel_id, file_row_number, ${groupOf(groups, units, summary, parameters)} as place
-      from ${this.#file(folder, 'parcels')}`
     const [parcels, sales] = await Promise.all([
       this.#db.query<{ place: number }>(
-        `select place from (${grouped(forParcels)}) order by file_row_number`,
+        `select place from (${this.#grouped(dataset, settings, forParcels)})
+        order by file_row_number`,
         forParcels,
       ),
       this.#db.query<{ place: number; is_vacant: boolean; sales: number }>(
-        `with grouped as (${grouped(forSales)}),
-          counted as (
-            select parcel_id, is_vacant from ${this.#file(folder, 'sales')}
-            where ${saleCounts(settings, forSales)}
-          )
-        select place, is_vacant, count(*)::integer as sales
-        from counted join grouped using (parcel_id) group by all`,
+        `select place, is_vacant, count(*)::integer as sales
+        from (${this.#sales(dataset, settings, decisions, null, forSales)})
+        where reason is null group by all`,
         forSales,
       ),
     ])
@@ -201,6 +197,64 @@ export class Properties {
       p,
     )
     return row?.tile?.bytes ?? new Uint8Array()
+  }
+
+  /** How many sales each group has with each status, and those in no group at UNASSIGNED. */
+  async salesByStatus(
+    dataset: Imported,
+    settings: ProjectSettings,
+    decisions: SaleDecisions,
+    checkFolder: string | null,
+  ) {
+    const p = new Parameters()
+    return this.#db.query<{ place: number; status: SaleStatus; sales: number }>(
+      `select coalesce(place, ${UNASSIGNED}) as place, status, count(*)::integer as sales
+      from (${this.#sales(dataset, settings, decisions, checkFolder, p)}) group by all`,
+      p,
+    )
+  }
+
+  #grouped({ folder, summary }: Imported, settings: ProjectSettings, p: Parameters): string {
+    const { groups, units } = settings
+    return `select parcel_id, file_row_number, address, existing_value, size_missing,
+      ${groupOf(groups, units, summary, p)} as place from ${this.#file(folder, 'parcels')}`
+  }
+
+  /**
+   * Every sale once, with its status. A sale goes with its parcel's group, and one of
+   * several parcels with its first's. Flags are the last check's, whatever has changed.
+   */
+  #sales(
+    dataset: Imported,
+    settings: ProjectSettings,
+    decisions: SaleDecisions,
+    checkFolder: string | null,
+    p: Parameters,
+  ): string {
+    const kept = Object.keys(decisions).filter((id) => decisions[id] === 'keep')
+    const flags = checkFolder
+      ? `(select sale_id, list(reason) as flags from ${this.#checked(checkFolder, 'flags')}
+          where "check" <> 'excluded' group by sale_id)`
+      : `(select null::varchar as sale_id, null::varchar[] as flags where false)`
+    const flagged = `flags is not null${kept.length ? ` and sale_id not in (${p.list(kept)})` : ''}`
+    return `
+      select *, case when reason is not null then reason when ${flagged} then 'flagged'
+        when place = ${UNASSIGNED} then 'no_group' else 'used' end as status
+      from (
+        select *, ${saleReason(settings, decisions, p)} as reason
+        from (
+          select s.*, g.place, g.address, g.existing_value, f.flags
+          from (select distinct on (sale_id) * from ${this.#file(dataset.folder, 'sales')}
+            order by sale_id, file_row_number) s
+          left join (${this.#grouped(dataset, settings, p)}) g using (parcel_id)
+          left join ${flags} f using (sale_id)
+        )
+      )`
+  }
+
+  /** A file that a sales check wrote. */
+  #checked(folder: string, name: 'flags' | 'sales'): string {
+    return `read_parquet(${text(join(this.#volume, folder, `${name}.parquet`))})`
   }
 
   #file(folder: string, name: 'parcels' | 'sales'): string {

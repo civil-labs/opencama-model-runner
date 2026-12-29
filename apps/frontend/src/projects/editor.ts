@@ -12,7 +12,7 @@ import { createContext, use, useCallback, useEffect, useState } from 'react'
 export type Project = inferRouterOutputs<AppRouter>['projects']['get']
 export type DatasetField = Project['dataset']['summary']['fields'][number]
 type Saved = inferRouterOutputs<AppRouter>['projects']['save']
-export type ConfirmableStep = 'data' | 'groups'
+export type ConfirmableStep = 'data' | 'groups' | 'sales'
 
 /** Typing makes many changes, and they're saved together. */
 const SAVE_AFTER_MS = 300

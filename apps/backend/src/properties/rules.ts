@@ -4,12 +4,15 @@
  */
 import {
   NOT_VALUED,
+  saleReasons,
   UNASSIGNED,
   type Condition,
   type ModelGroup,
   type ProjectSettings,
+  type SaleReason,
 } from '@model-runner/contracts'
 import type { DatasetField, DatasetSummary } from '../datasets/summary.ts'
+import type { SaleDecisions } from '../db/schema.ts'
 import { column, type Parameters } from './duckdb.ts'
 
 const SQFT_PER_SQM = 10.763910416709722
@@ -79,19 +82,39 @@ function rule(
   }
 }
 
-/** Whether a sale counts, by its own row. Whether its parcel is valued is a separate question. */
-export function saleCounts(settings: ProjectSettings, parameters: Parameters): string {
+/**
+ * Why a sale is left out: the first reason that applies, or null if none does. It's for a
+ * row of sales joined to its parcel's `place`, which is null if the parcel is gone.
+ */
+export function saleReason(
+  settings: ProjectSettings,
+  decisions: SaleDecisions,
+  parameters: Parameters,
+): string {
   const { valid_codes: valid, invalid_codes: invalid, window_start: start } = settings.sales
+  const decided = (choice: string) => {
+    const ids = Object.keys(decisions).filter((id) => decisions[id] === choice)
+    return ids.length ? `sale_id in (${parameters.list(ids)})` : 'false'
+  }
   const has = (codes: string[]) => `list_has_any(codes, [${parameters.list(codes)}]::varchar[])`
+  const wrongCode = [
+    ...(invalid.length ? [has(invalid)] : []),
+    ...(valid.length ? [`not ${has(valid)}`] : []),
+  ]
   const soldOn = `(sold_at at time zone ${parameters.add(settings.time_zone)})::date`
-  return [
-    ...(invalid.length ? [`not ${has(invalid)}`] : []),
-    ...(valid.length ? [has(valid)] : []),
-    'price > 0',
-    'parcel_count = 1',
-    '(share is null or share >= 1)',
-    `${soldOn} between ${parameters.add(start)}::date and ${parameters.add(settings.valuation_date)}::date`,
-    'parcel_is_live',
-    'not size_missing',
-  ].join(' and ')
+  const window = `${parameters.add(start)}::date and ${parameters.add(settings.valuation_date)}::date`
+  const applies: Record<SaleReason, string> = {
+    excluded: decided('exclude'),
+    // Keep overrides the codes, and nothing after them.
+    code: `(${wrongCode.join(' or ') || 'false'}) and not ${decided('keep')}`,
+    price: 'price is null or price <= 0',
+    several_parcels: 'parcel_count > 1',
+    partial: 'share < 1',
+    window: `${soldOn} not between ${window}`,
+    retired_parcel: 'not parcel_is_live',
+    // The parcel as it is now can also lack a size, and then it isn't valued.
+    no_building_size: `size_missing or place = ${NOT_VALUED}`,
+  }
+  const cases = saleReasons.map((reason) => `when ${applies[reason]} then '${reason}'`)
+  return `case ${cases.join(' ')} end`
 }

@@ -4,15 +4,20 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  FEW_SALES_FOR_TIME_INDEX,
   modelGroup,
   NOT_VALUED,
+  saleReasons,
   type Condition,
   type ProjectSettings,
+  type SaleReason,
 } from '@model-runner/contracts'
 import { expect, inject, it } from 'vitest'
 import { datasetSummary } from '../datasets/summary.ts'
 import { newSettings } from '../projects/settings.ts'
 import { python } from '../test/county.ts'
+import type { SaleDecisions } from '../db/schema.ts'
+import { DuckDB } from './duckdb.ts'
 import { Properties } from './index.ts'
 
 const county = inject('county')
@@ -20,6 +25,8 @@ const script = fileURLToPath(new URL('../../../worker/tests/tagged.py', import.m
 
 interface Tagged {
   groups: Record<string, string>
+  few_sales: number
+  left_out: Partial<Record<SaleReason, number>>
   sales: { group: string; vacant: boolean; sales: number }[]
 }
 
@@ -89,14 +96,25 @@ it.concurrent.each(['imperial', 'metric'] as const)(
 
     const folder = await mkdtemp(join(tmpdir(), 'model-runner-tagged-'))
     try {
-      const [input, output] = ['settings.json', 'out.json'].map((name) => join(folder, name))
+      const [input, choices, output] = ['settings.json', 'decisions.json', 'out.json'].map((name) =>
+        join(folder, name),
+      )
       await writeFile(input!, JSON.stringify(settings))
+      // Keeping some sales and excluding others, whatever else is wrong with them.
+      const sales = await new DuckDB({ volume: county }).query<{ id: string }>(
+        `select distinct sale_id as id from read_parquet('${county}/prepared/sales.parquet') order by 1`,
+      )
+      const decisions: SaleDecisions = Object.fromEntries(
+        sales.flatMap(({ id }, i) => (i % 3 ? [] : [[id, i % 2 ? 'exclude' : 'keep']])),
+      )
+      await writeFile(choices!, JSON.stringify(decisions))
       const properties = new Properties({ volume: dirname(county) })
       const dataset = { folder: basename(county), summary }
-      const [preview, ids] = await Promise.all([
-        properties.preview(dataset, settings),
+      const [preview, byStatus, ids] = await Promise.all([
+        properties.preview(dataset, settings, decisions),
+        properties.salesByStatus(dataset, settings, decisions, null),
         properties.parcelIds(dataset),
-        python(script, join(county, 'prepared'), input!, output!),
+        python(script, join(county, 'prepared'), input!, choices!, output!),
       ])
       const theirs = JSON.parse(await readFile(output!, 'utf8')) as Tagged
 
@@ -110,16 +128,26 @@ it.concurrent.each(['imperial', 'metric'] as const)(
       expect(Math.min(...counts), `every group needs a parcel: ${counts.join()}`).toBeGreaterThan(0)
       expect(preview.unassigned.parcels).toBeGreaterThan(0)
 
-      const sales = [...preview.groups, preview.unassigned].flatMap((counted, i) => {
+      const counted = [...preview.groups, preview.unassigned].flatMap((here, i) => {
         const id = settings.groups[i]?.id ?? ''
-        const { improvedSales, vacantSales } = counted
+        const { improvedSales, vacantSales } = here
         return [
           { group: id, vacant: false, sales: improvedSales },
           { group: id, vacant: true, sales: vacantSales },
         ].filter((row) => row.sales > 0)
       })
-      expect(sales).toHaveLength(theirs.sales.length)
-      expect(sales).toEqual(expect.arrayContaining(theirs.sales))
+      expect(counted).toHaveLength(theirs.sales.length)
+      expect(counted).toEqual(expect.arrayContaining(theirs.sales))
+
+      expect(theirs.few_sales).toBe(FEW_SALES_FOR_TIME_INDEX)
+      const leftOut: Tagged['left_out'] = {}
+      for (const { status, sales } of byStatus) {
+        if (status === 'used' || status === 'no_group' || status === 'flagged') continue
+        leftOut[status] = (leftOut[status] ?? 0) + sales
+      }
+      expect(leftOut).toEqual(theirs.left_out)
+      const used = units === 'imperial' ? saleReasons : saleReasons.filter((r) => r !== 'code')
+      expect(Object.keys(leftOut).sort(), 'every rule needs a sale').toEqual([...used].sort())
     } finally {
       await rm(folder, { recursive: true })
     }
