@@ -34,7 +34,8 @@ interface OtlpLine {
     scopeLogs: {
       logRecords: (Omit<LoggedRecord, 'body' | 'attributes'> & {
         body: OtlpValue
-        attributes: { key: string; value: OtlpValue }[]
+        // Python leaves out an empty list.
+        attributes?: { key: string; value: OtlpValue }[]
       })[]
     }[]
   }[]
@@ -50,7 +51,7 @@ export function parseLine(line: string): LoggedRecord {
   return {
     ...record,
     body: String(plain(record.body)),
-    attributes: Object.fromEntries(record.attributes.map(({ key, value }) => [key, plain(value)])),
+    attributes: Object.fromEntries((record.attributes ?? []).map(({ key, value }) => [key, plain(value)])),
   }
 }
 

@@ -1,8 +1,9 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pandas as pd
 import pytest
+from database import Database, postgres
 
 from model_runner_worker.prepare import Prepared, prepare
 from model_runner_worker.synthetic import AwkwardCase, generate
@@ -34,3 +35,16 @@ def with_case(county: Path) -> Callable[[AwkwardCase], list[str]]:
     return lambda case: [
         p for p, cases in zip(answers["parcel_id"], answers["cases"], strict=True) if case in cases
     ]
+
+
+@pytest.fixture(scope="session")
+def postgres_url() -> Iterator[str]:
+    with postgres() as url:
+        yield url
+
+
+@pytest.fixture
+def database(postgres_url: str, tmp_path: Path) -> Iterator[Database]:
+    made = Database(postgres_url, tmp_path / "volume")
+    yield made
+    made.backend.close()

@@ -85,6 +85,8 @@ services:
     mem_limit: 4g
     # A child process killed for memory leaves the worker running.
     init: true
+    # A running job gets 5 seconds to finish, then openavmkit gets 10 to stop.
+    stop_grace_period: 30s
     depends_on:
       setup:
         condition: service_completed_successfully

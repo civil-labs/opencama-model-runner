@@ -87,7 +87,7 @@ while True: time.sleep(0.05)
         ('send(error="MemoryError: "); sys.exit(4)', OUT_OF_MEMORY),
         ('send(error="X: Unable to allocate 9 GiB"); sys.exit(4)', OUT_OF_MEMORY),
         ("os.kill(os.getpid(), signal.SIGKILL)", OUT_OF_MEMORY),
-        ("sys.exit(7)", "openavmkit stopped without saying why (code 7)"),
+        ("sys.exit(7)", "It stopped without saying why (code 7)"),
     ],
 )
 def test_each_way_of_failing_has_its_message(tmp_path: Path, script: str, message: str) -> None:
