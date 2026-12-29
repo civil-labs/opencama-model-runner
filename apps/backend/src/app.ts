@@ -1,4 +1,5 @@
 import { trpcServer } from '@hono/trpc-server'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { Hono, type Context } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import type { ApiContext } from './api/procedures.ts'
@@ -6,6 +7,7 @@ import { appRouter } from './api/router.ts'
 import { IdentityProvider } from './auth/oidc.ts'
 import { authRoutes, checkOrigin, loadSession } from './auth/routes.ts'
 import { Sessions, type Session } from './auth/sessions.ts'
+import { civilOs } from './civil-os/client.ts'
 import type { Config } from './config.ts'
 import type { Database } from './db/index.ts'
 import { exceptionAttributes, type Logger } from './logging/logger.ts'
@@ -15,6 +17,8 @@ export interface Services {
   config: Config
   db: Database
   logger: Logger
+  /** Queues the import of a dataset whose files have arrived. */
+  importDataset: (datasetId: string, userId: string) => Promise<void>
 }
 
 export interface AppEnv {
@@ -38,7 +42,17 @@ export function createApp(services: Services) {
       endpoint: '/api/trpc',
       router: appRouter,
       createContext: (_, c: Context<AppEnv>) => {
-        const context: ApiContext = { ...services, session: c.get('session') }
+        const session = c.get('session')
+        const accessToken = async () => {
+          const token = session && (await auth.sessions.accessToken(session.idHash))
+          if (!token) throw new ConnectError('The session has ended', Code.Canceled)
+          return token
+        }
+        const context: ApiContext = {
+          ...services,
+          session,
+          civilOs: civilOs({ url: config.CIVIL_OS_URL, logger, accessToken }),
+        }
         return { ...context }
       },
       onError({ error }) {

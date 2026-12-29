@@ -58,6 +58,8 @@ export function testApp(database: TestDatabase, environment: Record<string, stri
   const lines: string[] = []
   const config = readConfig({ ...testEnvironment, ...environment })
   const logger = createLogger(config, (line) => lines.push(line))
-  const services = { config, db: database.db, logger }
-  return { app: createApp(services), services, lines, records: () => lines.map(parseLine) }
+  const imported: string[] = []
+  const importDataset = (id: string) => Promise.resolve(void imported.push(id))
+  const services = { config, db: database.db, logger, importDataset }
+  return { app: createApp(services), services, imported, lines, records: () => lines.map(parseLine) }
 }

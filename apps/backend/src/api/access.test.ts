@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AnyRouter, TRPCError } from '@trpc/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import type { CivilOs } from '../civil-os/client.ts'
 import { tables } from '../db/index.ts'
 import { testApp } from '../test/app.ts'
 import { testDatabase, type TestDatabase } from '../test/database.ts'
@@ -9,7 +10,10 @@ import { projectOwner, signedIn, t } from './procedures.ts'
 import { appRouter } from './router.ts'
 
 /** Changes that anyone signed in may make. Adding one here is a decision, so say why. */
-const FOR_EVERYONE: Record<string, string> = {}
+const FOR_EVERYONE: Record<string, string> = {
+  'datasets.request': 'civil-os applies its own policy to it',
+  'datasets.import': 'a dataset is shared by every project that uses it',
+}
 
 interface Definition {
   type: string
@@ -81,6 +85,7 @@ describe("changing a project", () => {
     const as = (user: typeof owner) =>
       router.createCaller({
         ...services,
+        civilOs: {} as CivilOs,
         session: user && { idHash: 'h', user: { id: user.id, name: null, email: null } },
       })
     const input = { projectId: project!.id }

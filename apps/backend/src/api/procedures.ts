@@ -3,10 +3,13 @@ import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Services } from '../app.ts'
 import type { Session } from '../auth/sessions.ts'
+import type { CivilOs } from '../civil-os/client.ts'
 import { tables } from '../db/index.ts'
 
 export interface ApiContext extends Services {
   session: Session | undefined
+  /** civil-os, as the signed-in user. */
+  civilOs: CivilOs
 }
 
 interface Meta {

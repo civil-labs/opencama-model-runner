@@ -66,7 +66,6 @@ export class IdentityProvider {
       OIDC_CLIENT_ID,
       undefined,
       oidc.ClientSecretBasic(OIDC_CLIENT_SECRET),
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- marked so to stand out
       insecure ? { execute: [oidc.allowInsecureRequests] } : {},
     )
   }
