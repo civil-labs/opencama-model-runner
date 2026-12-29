@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/civil-labs/opencama-model-runner/compare/v0.1.1...v0.1.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* check sales when a group is too small for a price index ([#19](https://github.com/civil-labs/opencama-model-runner/issues/19)) ([d6ac226](https://github.com/civil-labs/opencama-model-runner/commit/d6ac226403149ff59205e29f96071d1eec5a722d20806b3f281a5147eb786e8b))
+
 ## [0.1.1](https://github.com/civil-labs/opencama-model-runner/compare/v0.1.0...v0.1.1) (2026-12-29)
 
 
