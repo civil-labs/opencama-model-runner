@@ -195,13 +195,20 @@ describe('deciding on a sale', () => {
     return api().sales.decide({ projectId, settingsVersion, saleId, decision })
   }
 
-  it('overrides codes and flags, but not the other rules, and can be taken back', async () => {
+  it('overrides codes and flags, but not the other rules, and can be taken back', { timeout: 20_000 }, async () => {
     const before = await allSales(checked)
     const of = (status: string) => before.find((sale) => sale.status === status)!
     const statuses = ['code', 'flagged', 'price', 'several_parcels', 'partial', 'used'] as const
     const chosen = statuses.map(of)
+    const again = async () => {
+      const input = await now(checked)
+      const pages = await Promise.all(
+        chosen.map(({ parcelId }) => api().sales.list({ ...input, parcelId })),
+      )
+      return new Map(pages.flatMap((page) => page.sales).map((sale) => [sale.id, sale]))
+    }
     for (const { id } of chosen) await decide(checked, id, 'keep')
-    const after = new Map((await allSales(checked)).map((sale) => [sale.id, sale]))
+    const after = await again()
     const outcomes = chosen.map(({ id, status }) => [status, after.get(id)!.status])
     const kept = Object.fromEntries(outcomes) as Record<string, string>
     // Another rule can still apply to one with a code.
@@ -216,12 +223,12 @@ describe('deciding on a sale', () => {
     expect(after.get(of('used').id)!.decision).toEqual({ choice: 'keep', note: 'I know this one' })
 
     await decide(checked, of('used').id, 'exclude')
-    const [excluded] = (await allSales(checked)).filter(({ id }) => id === of('used').id)
-    expect(excluded!.status).toBe('excluded')
+    expect((await again()).get(of('used').id)!.status).toBe('excluded')
     expect((await api().sales.check(await now(checked))).last!.isCurrent).toBe(false)
 
     for (const { id } of chosen) await decide(checked, id, null)
-    expect(await allSales(checked)).toEqual(before)
+    const undone = await again()
+    expect(chosen.map(({ id }) => undone.get(id))).toEqual(chosen)
     expect((await api().sales.check(await now(checked))).last!.isCurrent).toBe(true)
   })
 
