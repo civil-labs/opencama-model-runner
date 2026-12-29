@@ -1,0 +1,42 @@
+import { serve } from '@hono/node-server'
+import { createApp } from './app.ts'
+import { ConfigError, readConfig, readLoggingConfig } from './config.ts'
+import { openDatabase } from './db/index.ts'
+import { createLogger, exceptionAttributes } from './logging/logger.ts'
+
+const logger = createLogger(readLoggingConfig(process.env))
+
+async function start(): Promise<void> {
+  const config = readConfig(process.env)
+  const db = openDatabase(config.DATABASE_URL)
+  // A connection lost while idle isn't fatal: the pool opens another.
+  db.$client.on('error', (error) => {
+    logger.log('warn', 'Lost a database connection', exceptionAttributes(error))
+  })
+  await db.$client.query('select 1')
+
+  const server = serve({ fetch: createApp({ config, db, logger }).fetch, port: config.PORT })
+  logger.log('info', 'Started', { 'server.port': config.PORT }, 'model_runner.started')
+
+  const stop = () => {
+    logger.log('info', 'Stopping', {}, 'model_runner.stopping')
+    server.close(() => {
+      void db.$client
+        .end()
+        .then(() => logger.close())
+        .then(() => process.exit(0))
+    })
+  }
+  process.once('SIGTERM', stop)
+  process.once('SIGINT', stop)
+}
+
+start().catch(async (error: unknown) => {
+  const settings = error instanceof ConfigError ? error.settings : undefined
+  logger.log('fatal', 'Could not start', {
+    ...exceptionAttributes(error),
+    ...(settings && { 'model_runner.settings': settings }),
+  })
+  await logger.close()
+  process.exit(1)
+})
