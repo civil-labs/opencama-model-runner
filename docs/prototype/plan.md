@@ -107,6 +107,16 @@ does that.
     whole process group.
 11. **The SDK needs `@connectrpc/connect` 2.x.** The backend adds `connect-node`
     as its transport.
+12. **Procrastinate 3.12.0 does what the queue needs.** Tested on Postgres 18, with
+    the backend and worker as separate, limited roles. A job queued from plain SQL
+    ran, and a rolled-back one left nothing. Cancelling worked on a queued job and a
+    running one. After a worker was killed, plain SQL found its job and marked it
+    failed, and finishing that job again was refused.
+13. **Its locks don't refuse a second job.** They make it wait. So "one active job of
+    each kind per project" is checked by the backend, with the project's row locked.
+14. **It logs job arguments and full tracebacks.** Arguments hold only our job's ID.
+    Tasks catch their own errors and raise a plain one, so an openavmkit message that
+    quotes property data can't reach the logs.
 
 ## Reading the spec
 
@@ -217,16 +227,17 @@ schema`):
 
 **2.2 Database** (`feat: database schema and roles`), in `apps/backend/src/db`:
 
-- Every table in the spec. `jobs` also has a `traceparent`, lease holder and
-  expiry, progress, and cancel time.
-- Constraints: issuer and subject unique; states and statuses limited; one active
-  job per project and kind, as a partial unique index; one import per civil-os
-  dataset.
+- Every table in the spec. `jobs` has its Procrastinate job ID, unique, and its
+  `traceparent` and progress.
+- Constraints: issuer and subject unique; statuses and job kinds limited; one import
+  per civil-os dataset.
+- Procrastinate's schema as a custom Drizzle migration, so it's applied once and in
+  order. A test in the worker checks that it matches the installed version's.
 - The generated migration, `migrate.ts`, and `roles.sql` with the migrator,
   backend and worker roles.
 - Tests on a real Postgres (testcontainers): each constraint refuses a bad row;
-  the worker role can't read `users` or `sessions`; running setup twice changes
-  nothing; the schema and migrations agree.
+  the worker role can't read `users` or `sessions`, and both roles can do what they
+  need in Procrastinate's tables; running setup twice changes nothing; the schema and migrations agree.
 
 **2.3 Backend server** (`feat: backend server with OpenTelemetry logs`):
 
@@ -259,25 +270,38 @@ schema`):
 
 ## PR 3: jobs (`feat/worker-jobs`)
 
-**3.1 Queue** (`feat: job queue with leases`): claiming with `SKIP LOCKED`,
-renewing every 10 seconds, saving progress at most once a second, and failing a
-job whose lease is 60 seconds old. Any worker does that last check, and so does
-the backend when it reads a job. Tests: two workers never claim one job; a lost
-worker's job fails; a worker that lost its lease can't save results.
+**3.1 Queue** (`feat: job queue with Procrastinate`):
+
+- One backend module, `apps/backend/src/jobs`, holds every call to Procrastinate's
+  SQL: `procrastinate_defer_jobs_v2`, `procrastinate_cancel_job_v1` and
+  `procrastinate_finish_job_v1`. An upgrade that renames one changes only this file.
+- `addJob` does the whole transaction the spec describes. `getJob` joins both tables
+  and gives the spec's five states. Procrastinate's `aborted` and `cancelled` are
+  both `cancelled`.
+- `failLostJobs` marks jobs whose worker hasn't reported in for 60 seconds. The
+  backend runs it when it reads an active job, or adds one.
+- Tests: a job added from TypeScript runs in a Python worker; an error partway saves
+  nothing; two requests at once add one job; cancelling a queued and a running job;
+  and a lost worker's job fails with no worker left.
 
 **3.2 Job kinds** (`feat: import, sales check and model jobs`):
 
-- `import_dataset`, `check_sales` and `run_models`, each calling PR 1's code.
-- Files are written to a temporary folder, then renamed. The database rows follow
-  in one transaction.
+- `import_dataset`, `check_sales` and `run_models`, as async Procrastinate tasks that
+  start PR 1's child process, so the worker keeps reporting in while it runs.
+- Progress is saved at most once a second.
+- Files are written to a temporary folder, then renamed. The database rows follow in
+  one transaction, which first checks that the job is still running, so a worker
+  that was given up on can't save results.
 - `check_sales` saves the funnel, the flags in plain words, each group's time
   index and the existing values' ratio study.
 - Tests on the real migrations, using the worker role: each kind end to end, a
   failed import that's retried, and a cancel partway.
 
-**3.3 Worker loop** (`feat: worker process`): startup, claiming, clean shutdown,
-and logs joined to the job's trace. Tests: stopping the worker ends the child and
-marks its job failed; killing it does within 90 seconds.
+**3.3 Worker process** (`feat: worker process`): starts Procrastinate's worker with
+one job at a time and a time limit on shutdown, checks for lost jobs every 30
+seconds, and joins its logs to the job's trace. Procrastinate's own logs go through
+2.4's logger. Tests: stopping the worker ends the child and marks its job failed;
+killing it does within 90 seconds; and no log holds more of a job than its ID.
 
 **Checks:** the worker checks, and a job run through Compose.
 

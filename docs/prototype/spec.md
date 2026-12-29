@@ -45,7 +45,7 @@ A colleague can then open the same project and see all of it.
 | Frontend | React, TypeScript, Vite, StyleX, MapLibre, TanStack Router, TanStack Query, Zod, tRPC. |
 | Backend | TypeScript, Hono, Zod, tRPC. **It also serves the built frontend,** so there's no nginx or other web server (owner, 2026-12-28). |
 | Workers | Python, the only place openavmkit runs. |
-| Storage | **Postgres for everything but files**, including sessions and the job queue. There is no Valkey. Files go on a volume the backend and workers share. **Property data is only in files:** the backend queries them with [DuckDB](https://duckdb.org) ([Querying property data](#querying-property-data)). |
+| Storage | **Postgres for everything but files**, including sessions and the job queue ([Procrastinate](https://procrastinate.readthedocs.io)). There is no Valkey. Files go on a volume the backend and workers share. **Property data is only in files:** the backend queries them with [DuckDB](https://duckdb.org) ([Querying property data](#querying-property-data)). |
 | Schema and migrations | **Drizzle for now** (owner, 2026-12-28). Atlas, which civil-os uses, may replace it later ([Database schema](#database-schema)). |
 | Sign-in | OIDC, through the backend (the backend-for-frontend authorization code flow). |
 | Sharing | **The owner edits, everyone views, anyone can duplicate** (owner, 2026-12-28). Working on one project together can come later. |
@@ -169,9 +169,9 @@ gateway lists that client ID as allowed.
 | `projects` | Name, owner, dataset, settings (JSON), settings version, accepted steps, the project it was duplicated from |
 | `sale_decisions` | A project's keep or exclude choice for one sale, with an optional note |
 | `sales_checks` | A finished sales check: the settings it ran with, its funnel, and its flagged sales |
-| `runs` | A frozen copy of the settings and sale decisions, who started it, status, timings, tool versions, error |
+| `runs` | A frozen copy of the settings and sale decisions, who started it, its job, timings, tool versions |
 | `run_metrics` | One row per run, model, model group and sales set: the ratio study's figures |
-| `jobs` | The queue ([Jobs](#jobs)) |
+| `jobs` | What the page shows about a job: its project, kind, progress, error and trace, and its ID in Procrastinate's queue ([Jobs](#jobs)) |
 
 - **A dataset is imported once**, however many projects use it.
 - **A run never changes** after it finishes. Editing the project later doesn't
@@ -229,10 +229,11 @@ wouldn't touch the rest of the app.
 - **Applying them** is a separate step, run from the backend image before the
   backend and workers start. Neither changes the schema itself.
 - **What Drizzle doesn't generate** goes in one repeatable setup script: the
-  roles and their grants.
+  roles and their grants. Procrastinate's own tables are added by a migration that
+  holds its SQL unchanged, and so are its upgrades.
 - **Three roles.** The migrator owns the tables. The backend reads and writes
-  rows. The worker can use only the job, dataset, sales check and run tables,
-  and can't read `sessions` or `users`.
+  rows. The worker can use only the job, dataset, sales check and run tables, and
+  Procrastinate's, and can't read `sessions` or `users`.
 - **The worker writes plain SQL** with psycopg and never defines tables. Its
   tests run against a database built from the real migrations, so a renamed
   column fails CI.
@@ -250,7 +251,9 @@ wouldn't touch the rest of the app.
 
 ## Jobs
 
-Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
+The queue is [Procrastinate](https://procrastinate.readthedocs.io), a Python job
+queue that keeps everything in Postgres. It hands jobs to workers, notices lost
+workers, and passes on requests to cancel. Its version is pinned.
 
 | Kind | Does |
 |---|---|
@@ -258,7 +261,14 @@ Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
 | `check_sales` | Runs openavmkit's `assemble` and `clean` stages, then the ratio study of existing values |
 | `run_models` | Runs `assemble`, `clean` and `model`, then saves the values and figures |
 
-- **States:** `queued`, `running`, `succeeded`, `failed`, `cancelled`.
+- **Adding a job** is one transaction in the backend. It locks the project's row,
+  checks the rules, saves the run if there is one, calls Procrastinate's SQL function
+  to queue the job, and adds the `jobs` row. If any part fails, none of it is saved.
+- **Procrastinate gets only our job's ID.** The worker reads the rest from the app's
+  tables, so no settings or property data reach the queue or its logs.
+- **States:** `queued`, `running`, `succeeded`, `failed`, `cancelled`. They're read
+  from Procrastinate's table, never copied, so the two can't disagree. Results count
+  only once their job has succeeded.
 - **One job at a time per worker.** More workers can be added.
 - **Each job runs in its own child process and its own folder.** openavmkit
   changes the working directory and can run out of memory, so a crash fails
@@ -268,14 +278,17 @@ Jobs are rows in Postgres, claimed with `FOR UPDATE SKIP LOCKED`.
 - **Progress:** openavmkit reports its stage, a fraction and a message. The
   worker saves these at most once a second, and the page polls every second
   while a job is active.
-- **Cancelling** asks openavmkit to stop at its next step. After 10 seconds the
-  worker kills the child process and anything it started.
-- **A lost worker:** a running job renews its lease every 10 seconds. A job
-  whose lease is 60 seconds old is marked failed ("The worker stopped"). It
+- **Cancelling** a queued job takes effect at once. For a running one, Procrastinate
+  tells the worker, which asks openavmkit to stop at its next step. After 10 seconds
+  the worker kills the child process and anything it started.
+- **A lost worker:** each worker reports in every 10 seconds. If one hasn't for 60
+  seconds, its job is marked failed ("The worker stopped"). Both the backend and the
+  other workers check for this, so it's noticed even with no worker left. The job
   isn't retried by itself. The user can start it again.
 - **Failures** show the user a plain message. The traceback goes in the job's
   log file.
-- **One active job of each kind per project.**
+- **One active job of each kind per project.** The backend refuses a second one.
+  Procrastinate's locks also stop two from running at once.
 
 ## Importing a dataset
 
@@ -624,7 +637,7 @@ Errors in our own code carry `exception.type`, `exception.message` and
 - **Group rules:** the preview and openavmkit's own tagging give the same
   group for every synthetic parcel.
 - **Backend:** sign-in, refusing disabled users, the owner-only rule on every call that changes data,
-  out-of-date saves, and claiming, cancelling and losing jobs.
+  out-of-date saves, and adding, cancelling and losing jobs.
 - **Logs:** every line the backend and worker print during their tests parses as
   OTLP JSON. None contains the tests' tokens, cookies, signed URLs, names or email
   addresses.
