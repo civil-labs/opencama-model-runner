@@ -45,6 +45,9 @@ for a setting.
 
 ## Constraints
 
+- **Steadier rates win over a small loss of accuracy** (owner, 2026-12-31, before anything
+  was measured), as long as the group still meets its ratio study targets. Values have to
+  be explained in appeals.
 - **Judged on sales the models didn't train on,** as Evaluate does now.
 - **Finished runs don't change.** A run keeps the choice it was made with.
 - **openavmkit does the combining.** It already offers a median and a mean, and a "local"
@@ -68,9 +71,8 @@ for a setting.
 
 ## Questions for the spec
 
-- **How much accuracy is a steadier explanation worth?** If the mean is slightly less
-  accurate but its rates are much better, which wins? This is the owner's decision, and
-  is best made before seeing the figures.
+- **What counts as a small loss of accuracy, and as much steadier rates?** The spec sets
+  both numbers before the comparison is run.
 - **Is synthetic data enough?** Its prices follow a tidy formula, which may flatter the
   linear models. Should the comparison also be run on a real dataset, outside this repo?
 - **Can the grids fix it instead?** opengrids could fit rates using only the sales that
